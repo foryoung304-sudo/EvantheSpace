@@ -1,0 +1,516 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f4f3ee">
+  <meta name="description" content="EvantheSpace — a private space to think, build, and notice.">
+  <title>EvantheSpace — Personal OS</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --paper: #f4f3ee;
+      --surface: #fbfaf7;
+      --surface-2: #eeede7;
+      --ink: #24251f;
+      --muted: #77776e;
+      --line: #deddd4;
+      --orange: #e65327;
+      --orange-soft: #f8e8df;
+      --blue: #526c83;
+      --blue-soft: #e7edf1;
+      --green: #647a68;
+      --shadow: 0 18px 50px rgba(34, 34, 28, .06);
+      --radius: 18px;
+      --ease: cubic-bezier(.22, 1, .36, 1);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; background: var(--paper); color: var(--ink); -webkit-font-smoothing: antialiased; }
+    button, input, textarea, select { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    .shell { min-height: 100vh; display: grid; grid-template-columns: 248px minmax(0, 1fr); }
+    .sidebar { position: sticky; top: 0; height: 100vh; padding: 28px 18px 20px; border-right: 1px solid var(--line); display: flex; flex-direction: column; background: rgba(251,250,247,.72); }
+    .brand { display: flex; align-items: center; gap: 11px; padding: 0 10px; }
+    .brand-mark { width: 28px; height: 28px; display: grid; place-items: center; background: var(--ink); color: #fff; border-radius: 9px; font-family: Georgia, serif; font-size: 18px; font-style: italic; }
+    .brand-name { font-size: 15px; font-weight: 650; letter-spacing: -.045em; }
+    .brand-sub { color: var(--muted); font: 9px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: .14em; text-transform: uppercase; }
+    .side-label { margin: 42px 10px 12px; color: #a09f95; font: 10px ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: .14em; text-transform: uppercase; }
+    .nav { display: grid; gap: 5px; }
+    .nav button { width: 100%; border: 0; background: transparent; border-radius: 11px; display: flex; align-items: center; gap: 12px; padding: 11px 12px; text-align: left; color: #66675f; font-size: 13px; transition: background .2s, color .2s, transform .2s; }
+    .nav button:hover { background: var(--surface-2); color: var(--ink); transform: translateX(2px); }
+    .nav button[aria-current="page"] { background: var(--orange-soft); color: #a73f20; font-weight: 600; }
+    .nav-icon { width: 17px; height: 17px; display: grid; place-items: center; font-size: 15px; opacity: .85; }
+    .sidebar-bottom { margin-top: auto; padding: 16px 10px 0; border-top: 1px solid var(--line); }
+    .privacy-line { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 11px; }
+    .privacy-dot { width: 7px; height: 7px; border-radius: 50%; background: #78927b; box-shadow: 0 0 0 4px #78927b18; }
+    .side-version { margin-top: 8px; color: #aaa99f; font: 9px ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: .08em; }
+    .main { min-width: 0; padding: 0 clamp(24px, 5vw, 76px) 56px; }
+    .topbar { min-height: 76px; display: flex; align-items: center; justify-content: space-between; gap: 20px; border-bottom: 1px solid var(--line); }
+    .crumb { color: var(--muted); font: 10px ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: .13em; text-transform: uppercase; }
+    .top-actions { display: flex; align-items: center; gap: 10px; }
+    .search-wrap { position: relative; }
+    .search-wrap span { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: #9a998f; font-size: 13px; }
+    .search { width: min(230px, 27vw); border: 1px solid var(--line); border-radius: 99px; padding: 9px 14px 9px 34px; background: var(--surface); outline: none; font-size: 11px; transition: border .2s, box-shadow .2s; }
+    .search:focus, input:focus, textarea:focus, select:focus { border-color: #c6a08d; box-shadow: 0 0 0 3px #e6532712; outline: none; }
+    .avatar { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: #e9e6dc; color: #6c675b; font: italic 15px Georgia, serif; }
+    #view { max-width: 1180px; margin: 0 auto; }
+    .page-head { padding: 42px 0 28px; display: flex; justify-content: space-between; align-items: end; gap: 24px; }
+    .eyebrow { color: var(--orange); font: 10px ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: .15em; text-transform: uppercase; margin-bottom: 13px; }
+    h1 { margin: 0; font-size: clamp(32px, 4.1vw, 52px); font-weight: 450; letter-spacing: -.075em; line-height: 1.04; }
+    h1 em { color: var(--muted); font-style: normal; }
+    .head-copy { max-width: 480px; color: var(--muted); font-size: 13px; line-height: 1.8; margin: 14px 0 0; }
+    .date-stamp { text-align: right; color: var(--muted); font: 10px/1.7 ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: .08em; white-space: nowrap; }
+    .date-stamp strong { display: block; color: var(--ink); font-size: 17px; font-weight: 500; letter-spacing: -.04em; }
+    .hero { position: relative; overflow: hidden; min-height: 246px; padding: 34px 38px; border-radius: 22px; color: #f8f6f0; background: #282b2a; display: grid; grid-template-columns: 1.15fr .85fr; align-items: center; box-shadow: var(--shadow); }
+    .hero:before { content: ""; position: absolute; width: 410px; height: 410px; right: 4%; top: -62%; border: 1px solid #ffffff18; border-radius: 50%; box-shadow: 0 0 0 36px #ffffff08, 0 0 0 74px #ffffff06, 0 0 0 116px #ffffff04; }
+    .hero:after { content: ""; position: absolute; inset: 0; opacity: .18; pointer-events: none; background-image: linear-gradient(120deg, transparent 45%, #ffffff10 45.2%, transparent 45.5%), radial-gradient(#fff 0.6px, transparent .8px); background-size: auto, 13px 13px; mask-image: linear-gradient(90deg, transparent, #000); }
+    .hero-copy, .hero-side { position: relative; z-index: 1; }
+    .hero-kicker { color: #c4c4b9; font: 9px ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: .17em; }
+    .hero h2 { margin: 17px 0 12px; font-size: clamp(31px, 4vw, 48px); font-weight: 400; letter-spacing: -.075em; line-height: 1.05; }
+    .hero h2 i { display: block; color: #d7a38c; font-style: normal; }
+    .hero p { max-width: 430px; margin: 0; color: #c6c7bf; font-size: 12px; line-height: 1.9; }
+    .hero-buttons { display: flex; gap: 9px; margin-top: 23px; flex-wrap: wrap; }
+    .btn { border: 1px solid var(--line); border-radius: 99px; padding: 10px 15px; background: var(--surface); color: var(--ink); font-size: 11px; transition: transform .2s, background .2s, border .2s; }
+    .btn:hover { transform: translateY(-2px); border-color: #c8a18f; }
+    .btn.primary { background: var(--orange); border-color: var(--orange); color: #fff; }
+    .btn.ghost { background: transparent; border-color: #ffffff45; color: #f8f6f0; }
+    .hero-side { justify-self: end; width: min(100%, 280px); }
+    .orbit-card { position: relative; padding: 18px 19px; border: 1px solid #ffffff25; border-radius: 15px; background: #ffffff0b; backdrop-filter: blur(8px); }
+    .orbit-label { color: #b7b8b0; font: 9px ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: .14em; }
+    .orbit-word { margin-top: 10px; font: italic 32px Georgia, serif; letter-spacing: -.06em; }
+    .orbit-line { height: 1px; margin: 14px 0 11px; background: #ffffff30; }
+    .orbit-meta { display: flex; justify-content: space-between; color: #c6c7bf; font-size: 10px; }
+    .section-label { display: flex; align-items: center; gap: 12px; margin: 34px 0 15px; color: var(--muted); font: 10px ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: .13em; text-transform: uppercase; }
+    .section-label:after { content: ""; height: 1px; flex: 1; background: var(--line); }
+    .grid { display: grid; gap: 14px; }
+    .grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .panel { min-width: 0; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); padding: 19px 20px; }
+    .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 15px; }
+    .panel-title { font-size: 13px; font-weight: 620; letter-spacing: -.025em; }
+    .panel-kicker { color: #9a998f; font: 9px ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: .12em; }
+    .identity-card { min-height: 132px; position: relative; overflow: hidden; }
+    .identity-card:after { content: attr(data-number); position: absolute; right: 12px; bottom: -25px; color: #00000007; font: 100px Georgia, serif; }
+    .identity-code { color: var(--orange); font: 10px ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: .12em; }
+    .identity-card:nth-child(2) .identity-code { color: var(--blue); }
+    .identity-card:nth-child(3) .identity-code { color: var(--green); }
+    .identity-card h3 { margin: 12px 0 7px; font-size: 18px; font-weight: 500; letter-spacing: -.045em; }
+    .identity-card p { max-width: 260px; color: var(--muted); font-size: 11px; line-height: 1.75; margin: 0; }
+    .capture-form { display: grid; grid-template-columns: minmax(0,1fr) auto auto; gap: 8px; }
+    .field { width: 100%; min-width: 0; border: 1px solid var(--line); border-radius: 10px; background: #fffefa; padding: 11px 12px; font-size: 11px; }
+    .field::placeholder { color: #aaa99f; }
+    textarea.field { min-height: 96px; resize: vertical; line-height: 1.7; }
+    select.field { max-width: 125px; }
+    .capture-form .btn { border-radius: 10px; }
+    .focus-input { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent; padding: 8px 0; font-size: 13px; width: 100%; }
+    .focus-input::placeholder { color: #aaa99f; }
+    .focus-hint { margin-top: 8px; color: #9a998f; font-size: 10px; }
+    .empty { padding: 24px 12px; text-align: center; color: #99988e; font-size: 11px; line-height: 1.8; }
+    .empty-mark { width: 36px; height: 36px; margin: 0 auto 10px; display: grid; place-items: center; border-radius: 50%; background: var(--surface-2); color: #85857b; font-size: 16px; }
+    .note-list, .task-list { display: grid; gap: 0; }
+    .note-row { display: flex; align-items: start; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid #eeede7; }
+    .note-row:first-child { border-top: 0; padding-top: 0; }
+    .note-text { font-size: 11px; line-height: 1.7; overflow-wrap: anywhere; }
+    .note-meta { display: flex; align-items: center; gap: 7px; margin-top: 5px; color: #9a998f; font: 9px ui-monospace, SFMono-Regular, Consolas, monospace; }
+    .tag { display: inline-flex; align-items: center; border-radius: 99px; padding: 4px 8px; background: var(--blue-soft); color: #536a7b; font-size: 9px; white-space: nowrap; }
+    .tag.orange { background: var(--orange-soft); color: #a64a2c; }
+    .tag.green { background: #e9eee8; color: #5d745f; }
+    .task-row { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid #eeede7; font-size: 11px; }
+    .task-row:first-child { border-top: 0; }
+    .task-row input { accent-color: var(--orange); }
+    .task-row.done span { color: #a5a49b; text-decoration: line-through; }
+    .task-row span { flex: 1; overflow-wrap: anywhere; }
+    .icon-button { border: 0; background: transparent; color: #a3a297; padding: 3px 5px; font-size: 12px; }
+    .icon-button:hover { color: var(--orange); }
+    .page-grid { display: grid; grid-template-columns: minmax(0,1.2fr) minmax(260px,.8fr); gap: 14px; }
+    .form-stack { display: grid; gap: 9px; }
+    .entry-list { display: grid; gap: 10px; }
+    .entry-card { border: 1px solid var(--line); border-radius: 14px; background: var(--surface); padding: 16px 18px; }
+    .entry-card p { margin: 8px 0 0; font-size: 11px; line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; color: #5f6059; }
+    .entry-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .entry-date { color: #a09f95; font: 9px ui-monospace, SFMono-Regular, Consolas, monospace; }
+    .tool-card { min-height: 145px; }
+    .tool-card h3 { margin: 10px 0 6px; font-size: 15px; font-weight: 550; }
+    .tool-card p { color: var(--muted); font-size: 11px; line-height: 1.8; }
+    .word-count { margin-top: 10px; color: var(--blue); font: 10px ui-monospace, SFMono-Regular, Consolas, monospace; }
+    .settings-row { display: flex; justify-content: space-between; align-items: center; gap: 20px; padding: 15px 0; border-top: 1px solid #eeede7; }
+    .settings-row:first-of-type { border-top: 0; }
+    .settings-row strong { display: block; font-size: 11px; font-weight: 600; }
+    .settings-row small { display: block; margin-top: 4px; color: var(--muted); font-size: 10px; line-height: 1.6; }
+    .danger { color: #a33d2b; border-color: #e7c9c0; background: #fff8f5; }
+    .toast { position: fixed; left: 50%; bottom: 24px; z-index: 20; transform: translate(-50%, 20px); opacity: 0; pointer-events: none; background: #282b2a; color: #fff; border-radius: 99px; padding: 11px 17px; font-size: 11px; box-shadow: var(--shadow); transition: opacity .25s, transform .25s; }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+    .footer-note { margin-top: 32px; padding-top: 15px; border-top: 1px solid var(--line); color: #a09f95; display: flex; justify-content: space-between; gap: 12px; font: 9px ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: .06em; }
+    @media (max-width: 980px) {
+      .shell { grid-template-columns: 210px minmax(0,1fr); }
+      .sidebar { padding-inline: 13px; }
+      .main { padding-inline: 28px; }
+      .hero { padding: 28px; }
+      .grid.three { gap: 10px; }
+    }
+    @media (max-width: 720px) {
+      .shell { display: block; }
+      .sidebar { position: sticky; z-index: 10; top: 0; height: auto; padding: 12px 14px; border-right: 0; border-bottom: 1px solid var(--line); flex-direction: row; align-items: center; justify-content: space-between; gap: 10px; }
+      .brand { padding: 0; }
+      .brand-mark { width: 25px; height: 25px; }
+      .side-label, .sidebar-bottom { display: none; }
+      .nav { display: flex; gap: 3px; overflow-x: auto; max-width: 65vw; }
+      .nav button { width: auto; flex: 0 0 auto; padding: 8px 9px; font-size: 10px; gap: 5px; }
+      .nav-icon { width: auto; font-size: 12px; }
+      .nav button span:last-child { display: none; }
+      .main { padding: 0 17px 36px; }
+      .topbar { min-height: 58px; }
+      .search { width: 145px; }
+      .page-head { padding: 30px 0 20px; }
+      .date-stamp { display: none; }
+      .hero { grid-template-columns: 1fr; min-height: auto; padding: 26px 23px; }
+      .hero-side { display: none; }
+      .hero h2 { font-size: 36px; }
+      .grid.three, .grid.two, .page-grid { grid-template-columns: 1fr; }
+      .capture-form { grid-template-columns: 1fr auto; }
+      .capture-form select { grid-column: 1 / -1; grid-row: 2; max-width: none; }
+      .footer-note { flex-direction: column; }
+    }
+    @media (prefers-reduced-motion: reduce) { *, *:before, *:after { scroll-behavior: auto !important; animation: none !important; transition: none !important; } }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-mark">e.</div>
+        <div><div class="brand-name">EvantheSpace</div><div class="brand-sub">personal operating space</div></div>
+      </div>
+      <div class="side-label">YOUR SPACE / 2026</div>
+      <nav class="nav" aria-label="主导航">
+        <button data-view="overview" aria-current="page"><span class="nav-icon">⌂</span><span>总览</span></button>
+        <button data-view="research"><span class="nav-icon">⌁</span><span>研究台</span></button>
+        <button data-view="projects"><span class="nav-icon">▧</span><span>项目</span></button>
+        <button data-view="learning"><span class="nav-icon">↗</span><span>学习</span></button>
+        <button data-view="fieldnotes"><span class="nav-icon">✳</span><span>随笔</span></button>
+        <button data-view="gallery"><span class="nav-icon">▤</span><span>影像</span></button>
+        <button data-view="toolkit"><span class="nav-icon">⌘</span><span>工具箱</span></button>
+        <button data-view="settings"><span class="nav-icon">⚙</span><span>设置</span></button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="privacy-line"><span class="privacy-dot"></span>Local-first · 本地优先</div>
+        <div class="side-version">EVANTHESPACE / BUILD 0.1</div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <div class="topbar">
+        <div class="crumb" id="crumb">EVANTHESPACE / OVERVIEW</div>
+        <div class="top-actions">
+          <label class="search-wrap"><span>⌕</span><input class="search" id="globalSearch" type="search" placeholder="搜索你的记录…"></label>
+          <div class="avatar" aria-label="Evanthe">e</div>
+        </div>
+      </div>
+      <div id="view" aria-live="polite"></div>
+      <div class="footer-note"><span>EVANTHE / FIELD NOTES</span><span>保持好奇，保持行动。</span><span>MADE TO GROW WITH YOU ↗</span></div>
+    </main>
+  </div>
+  <div class="toast" id="toast" role="status"></div>
+
+  <script>
+    (function () {
+      "use strict";
+      const KEY = "evanthespace.v1";
+      const names = {
+        overview: "OVERVIEW", research: "RESEARCH", projects: "PROJECTS",
+        learning: "LEARNING", fieldnotes: "FIELD NOTES", gallery: "GALLERY",
+        toolkit: "TOOLKIT", settings: "SETTINGS", search: "SEARCH"
+      };
+      const labels = {
+        overview: "总览", research: "研究台", projects: "项目",
+        learning: "学习", fieldnotes: "随笔", gallery: "影像",
+        toolkit: "工具箱", settings: "设置"
+      };
+      let activeView = "overview";
+      let toastTimer = null;
+      let state = loadState();
+
+      function blankState() { return { focus: "", notes: [], tasks: [] }; }
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(KEY);
+          if (!raw) return blankState();
+          const parsed = JSON.parse(raw);
+          return {
+            focus: typeof parsed.focus === "string" ? parsed.focus : "",
+            notes: Array.isArray(parsed.notes) ? parsed.notes : [],
+            tasks: Array.isArray(parsed.tasks) ? parsed.tasks : []
+          };
+        } catch (_) { return blankState(); }
+      }
+      function saveState() {
+        try { localStorage.setItem(KEY, JSON.stringify(state)); }
+        catch (_) { showToast("本地空间已满，请先导出备份。"); }
+      }
+      function escapeHTML(value) {
+        return String(value == null ? "" : value).replace(/[&<>"']/g, function (c) {
+          return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
+        });
+      }
+      function id() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+      function dateTime(value) {
+        try { return new Date(value).toLocaleString("zh-CN", {month:"2-digit", day:"2-digit", hour:"2-digit", minute:"2-digit"}); }
+        catch (_) { return ""; }
+      }
+      function todayText() {
+        return new Date().toLocaleDateString("zh-CN", {year:"numeric", month:"long", day:"numeric", weekday:"long"});
+      }
+      function showToast(message) {
+        const el = document.getElementById("toast");
+        el.textContent = message;
+        el.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () { el.classList.remove("show"); }, 2300);
+      }
+      function emptyBlock(icon, title, detail) {
+        return '<div class="empty"><div class="empty-mark">' + icon + '</div><strong>' + title + '</strong><br>' + detail + '</div>';
+      }
+      function noteTag(type) {
+        const map = {
+          idea: ['想法','orange'], research: ['研究',''], project: ['项目','green'],
+          learning: ['学习',''], moment: ['瞬间','orange']
+        };
+        const pair = map[type] || ['记录',''];
+        return '<span class="tag ' + pair[1] + '">' + pair[0] + '</span>';
+      }
+      function noteCard(note, withDelete) {
+        return '<article class="entry-card"><div class="entry-top">' + noteTag(note.type) +
+          '<span class="entry-date">' + dateTime(note.createdAt) + '</span></div><p>' + escapeHTML(note.text) +
+          '</p>' + (withDelete ? '<div style="text-align:right;margin-top:8px"><button class="icon-button" data-action="delete-note" data-id="' + escapeHTML(note.id) + '">删除 ×</button></div>' : '') +
+          '</article>';
+      }
+      function taskRows() {
+        if (!state.tasks.length) return emptyBlock("☷", "还没有待办", "先把脑海里的第一件事放进来。");
+        return '<div class="task-list">' + state.tasks.slice(0, 6).map(function (task) {
+          return '<label class="task-row ' + (task.done ? 'done' : '') + '"><input type="checkbox" data-action="toggle-task" data-id="' + escapeHTML(task.id) + '" ' + (task.done ? 'checked' : '') + '><span>' + escapeHTML(task.text) + '</span><button type="button" class="icon-button" data-action="delete-task" data-id="' + escapeHTML(task.id) + '" aria-label="删除任务">×</button></label>';
+        }).join("") + '</div>';
+      }
+      function noteRows(limit) {
+        const notes = state.notes.slice().sort(function (a,b) { return new Date(b.createdAt) - new Date(a.createdAt); }).slice(0, limit || 4);
+        if (!notes.length) return emptyBlock("✳", "这里还很安静", "记下一次灵感、一次实验，或者今天看到的光。");
+        return '<div class="entry-list">' + notes.map(function (n) { return noteCard(n, true); }).join("") + '</div>';
+      }
+      function pageHead(kicker, title, subtitle, right) {
+        return '<div class="page-head"><div><div class="eyebrow">' + kicker + '</div><h1>' + title + '</h1><p class="head-copy">' + subtitle + '</p></div>' + (right || '') + '</div>';
+      }
+      function overview() {
+        return pageHead("A PERSONAL SPACE / 个人空间", 'Evanthe <em>in motion.</em>', "一个可以持续生长的私人工作台。把研究、项目、学习和生活放在同一张地图上，也给那些暂时说不清的念头留个位置。", '<div class="date-stamp"><strong>' + todayText() + '</strong>LOCAL TIME / YOUR DEVICE</div>') +
+          '<section class="hero"><div class="hero-copy"><div class="hero-kicker">PERSONAL OS · PRIVATE BY DESIGN</div><h2>Think clearly.<i>Build something real.</i></h2><p>这里不需要向任何人证明什么。只需要把正在发生的事留下来，把想做的事慢慢做出来。</p><div class="hero-buttons"><button class="btn primary" data-view="fieldnotes">写下一条记录 ↗</button><button class="btn ghost" data-view="projects">看看项目</button></div></div><div class="hero-side"><div class="orbit-card"><div class="orbit-label">CURRENTLY / 当前主线</div><div class="orbit-word">' + (state.focus ? escapeHTML(state.focus) : 'In progress.') + '</div><div class="orbit-line"></div><div class="orbit-meta"><span>STAY CURIOUS</span><span>01 — ∞</span></div></div></div></section>' +
+          '<div class="section-label">THREE WAYS OF BEING / 三条线索</div><div class="grid three">' +
+          '<article class="panel identity-card" data-number="01"><div class="identity-code">01 / BUILD</div><h3>造东西</h3><p>把想法变成系统，让代码走出屏幕，在真实世界里工作。</p></article>' +
+          '<article class="panel identity-card" data-number="02"><div class="identity-code">02 / THINK</div><h3>做研究</h3><p>追问问题、建立模型、理解复杂系统，并留下可复现的过程。</p></article>' +
+          '<article class="panel identity-card" data-number="03"><div class="identity-code">03 / SEE</div><h3>看世界</h3><p>用相机、音乐和文字收集生活里不想错过的瞬间。</p></article></div>' +
+          '<div class="section-label">TODAY / 今天</div><div class="grid two"><section class="panel"><div class="panel-head"><div class="panel-title">当前焦点</div><span class="panel-kicker">FOCUS</span></div><input class="focus-input" id="focusInput" maxlength="90" value="' + escapeHTML(state.focus) + '" placeholder="今天最想推进的一件事…"><div class="focus-hint">按 Enter 保存 · 只保存在当前浏览器</div></section><section class="panel"><div class="panel-head"><div class="panel-title">快速捕捉</div><span class="panel-kicker">QUICK CAPTURE</span></div><form class="capture-form" id="quickNoteForm"><input class="field" name="text" maxlength="500" required placeholder="一个想法、一句观察、一个待验证的问题…"><select class="field" name="type" aria-label="记录类型"><option value="idea">想法</option><option value="research">研究</option><option value="project">项目</option><option value="learning">学习</option><option value="moment">瞬间</option></select><button class="btn primary" type="submit">保存 +</button></form></section></div>' +
+          '<div class="section-label">RECENT ACTIVITY / 最近发生</div><div class="grid two"><section class="panel"><div class="panel-head"><div class="panel-title">最近记录</div><button class="icon-button" data-view="fieldnotes">全部记录 ↗</button></div>' + noteRows(3) + '</section><section class="panel"><div class="panel-head"><div class="panel-title">待办清单</div><span class="panel-kicker">TO DO</span></div><form class="capture-form" id="quickTaskForm" style="grid-template-columns:minmax(0,1fr) auto;margin-bottom:10px"><input class="field" name="text" maxlength="160" required placeholder="添加一件要做的事…"><button class="btn" type="submit">添加 +</button></form>' + taskRows() + '</section></div>';
+      }
+      function notesView(type, title, kicker, subtitle, placeholder) {
+        const filtered = state.notes.filter(function (n) { return !type || n.type === type; }).slice().sort(function (a,b) { return new Date(b.createdAt) - new Date(a.createdAt); });
+        return pageHead(kicker, title, subtitle) +
+          '<div class="page-grid"><section class="panel"><div class="panel-head"><div class="panel-title">新建记录</div><span class="panel-kicker">CAPTURE / 01</span></div><form id="pageNoteForm" class="form-stack"><select class="field" name="type" aria-label="记录类型"><option value="' + (type || 'idea') + '">' + (type ? labels[type] : '想法') + '</option><option value="research">研究</option><option value="project">项目</option><option value="learning">学习</option><option value="moment">瞬间</option><option value="idea">想法</option></select><textarea class="field" name="text" maxlength="2000" required placeholder="' + placeholder + '"></textarea><button class="btn primary" type="submit">保存记录 ↗</button></form></section><section><div class="panel-head" style="padding:4px 2px"><div class="panel-title">记录流</div><span class="panel-kicker">' + filtered.length + ' ENTRIES</span></div>' + (filtered.length ? '<div class="entry-list">' + filtered.map(function (n) { return noteCard(n, true); }).join("") + '</div>' : emptyBlock("✳", "还没有内容", "从左边写下第一条记录。")) + '</section></div>';
+      }
+      function projectView() {
+        const items = state.notes.filter(function(n){return n.type==="project";});
+        return pageHead("MAKE / TEST / ITERATE", "项目 <em>Projects.</em>", "把正在做的东西、试过的方案和下一步拆解放在一起。这里先从轻量项目日志开始，之后再扩展成真正的项目看板。") +
+          '<div class="grid three"><article class="panel tool-card"><div class="identity-code">01 / ACTIVE</div><h3>正在推进</h3><p>记录项目目标、当前阶段、遇到的问题和下一步动作。</p></article><article class="panel tool-card"><div class="identity-code">02 / BUILT</div><h3>已经做成</h3><p>保留作品、演示、代码仓库和复盘，不只记录结果。</p></article><article class="panel tool-card"><div class="identity-code">03 / IDEAS</div><h3>想做的事</h3><p>让还不成熟的点子有地方停靠，不必立刻变成任务。</p></article></div>' +
+          '<div class="section-label">PROJECT LOG / 项目记录</div>' + (items.length ? '<div class="entry-list">' + items.map(function(n){return noteCard(n,true);}).join("") + '</div>' : emptyBlock("▧","项目区等待第一个项目","点击下方按钮，记下一个正在做或想做的项目。")) +
+          '<button class="btn primary" data-action="new-project">记录一个项目 +</button>';
+      }
+      function researchView() {
+        const items = state.notes.filter(function(n){return n.type==="research";});
+        return pageHead("QUESTIONS / METHODS / FINDINGS", "研究台 <em>Research.</em>", "从问题出发，把文献、假设、实验、结果和下一步串成一条能回看的研究路径。") +
+          '<div class="grid three"><article class="panel tool-card"><div class="identity-code">01 / QUESTION</div><h3>研究问题</h3><p>我究竟想解决什么？问题边界在哪里？</p></article><article class="panel tool-card"><div class="identity-code">02 / METHOD</div><h3>方法与实验</h3><p>记录实现路径、参数、对照实验与失败原因。</p></article><article class="panel tool-card"><div class="identity-code">03 / FINDING</div><h3>发现与判断</h3><p>区分实验事实、个人推断和仍待验证的结论。</p></article></div>' +
+          '<div class="section-label">RESEARCH LOG / 研究日志</div>' + (items.length ? '<div class="entry-list">' + items.map(function(n){return noteCard(n,true);}).join("") + '</div>' : emptyBlock("⌁","还没有研究记录","把一个问题、一段论文理解或一次实验观察写下来。")) +
+          '<button class="btn primary" data-action="new-research">记录研究进展 +</button>';
+      }
+      function learningView() {
+        const items = state.notes.filter(function(n){return n.type==="learning";});
+        return pageHead("LEARN / CONNECT / APPLY", "学习 <em>Learning.</em>", "不追求把学过的东西堆成清单。把概念、例题、代码实践和真正理解的瞬间连接起来。") +
+          '<div class="grid two"><section class="panel"><div class="panel-title">学习闭环</div><div class="note-list" style="margin-top:12px"><div class="note-row"><div><div class="note-text">01 / 输入 — 课程、论文、书籍与资料</div><div class="note-meta">COLLECT</div></div></div><div class="note-row"><div><div class="note-text">02 / 理解 — 用自己的话解释概念</div><div class="note-meta">UNDERSTAND</div></div></div><div class="note-row"><div><div class="note-text">03 / 实践 — 推导、代码与实验</div><div class="note-meta">PRACTICE</div></div></div><div class="note-row"><div><div class="note-text">04 / 迁移 — 把知识用到真实问题里</div><div class="note-meta">APPLY</div></div></div></div></section><section class="panel"><div class="panel-title">留给未来自己的问题</div><p style="margin-top:12px">今天学到的东西，哪一部分已经能独立讲清楚？哪一部分还只是“看起来懂了”？</p></section></div>' +
+          '<div class="section-label">LEARNING LOG / 学习记录</div>' + (items.length ? '<div class="entry-list">' + items.map(function(n){return noteCard(n,true);}).join("") + '</div>' : emptyBlock("↗","学习记录还没有开始","记录一个今天终于弄懂的概念，或一个还没想通的问题。")) +
+          '<button class="btn primary" data-action="new-learning">记一条学习笔记 +</button>';
+      }
+      function galleryView() {
+        const items = state.notes.filter(function(n){return n.type==="moment";});
+        return pageHead("LIGHT / MUSIC / MEMORY", "影像 <em>Gallery.</em>", "给照片、视频、拍摄参数和当时的心情留一个位置。不是作品集，是持续生长的私人记忆库。") +
+          '<section class="panel" style="padding:26px"><div class="identity-code">VISUAL ARCHIVE / 001</div><h2 style="font-size:25px;font-weight:450;letter-spacing:-.05em;margin:12px 0 8px">Collect the moments.</h2><p>这里暂时先收纳影像手记。下一阶段再加入本地图片导入、相册分组、拍摄参数与时间线；原始照片不会被上传到任何服务器。</p></section>' +
+          '<div class="section-label">PHOTO NOTES / 影像手记</div>' + (items.length ? '<div class="entry-list">' + items.map(function(n){return noteCard(n,true);}).join("") + '</div>' : emptyBlock("▤","相册还没有内容","先写下这张照片背后的时间、地点、光线，或当时在听的歌。")) +
+          '<button class="btn primary" data-action="new-moment">写一条影像手记 +</button>';
+      }
+      function toolkitView() {
+        return pageHead("SMALL UTILITIES / EVERYDAY TOOLS", "工具箱 <em>Toolkit.</em>", "一些只为自己服务的小工具。先从轻量、离线、随手可用的功能开始。") +
+          '<div class="grid two"><section class="panel tool-card"><div class="identity-code">01 / TEXT</div><h3>文字计数器</h3><p>粘贴一段摘要、讲稿或草稿，快速查看字符与单词数量。</p><textarea class="field" id="wordText" placeholder="把文字放在这里…" style="margin-top:12px"></textarea><div class="word-count" id="wordCount">0 CHARACTERS · 0 WORDS</div></section><section class="panel tool-card"><div class="identity-code">02 / FOCUS</div><h3>专注时段</h3><p>给一件事留出完整的一段时间。这个计时器只在当前页面运行。</p><div style="display:flex;align-items:center;gap:12px;margin-top:20px"><strong id="timerDisplay" style="font:32px Georgia,serif">25:00</strong><button class="btn primary" data-action="timer-toggle" id="timerButton">开始专注</button><button class="btn" data-action="timer-reset">重置</button></div></section></div>' +
+          '<div class="section-label">COMING INTO VIEW / 后续工具</div><div class="grid three"><article class="panel tool-card"><div class="identity-code">03 / RESEARCH</div><h3>论文阅读卡</h3><p>问题、方法、贡献、局限与自己的判断。</p></article><article class="panel tool-card"><div class="identity-code">04 / PROJECT</div><h3>项目拆解器</h3><p>把一个大目标拆成下一步可执行的动作。</p></article><article class="panel tool-card"><div class="identity-code">05 / MEMORY</div><h3>回忆时间线</h3><p>按时间串联照片、音乐、地点与文字。</p></article></div>';
+      }
+      function settingsView() {
+        return pageHead("YOUR DATA / YOUR RULES", "设置 <em>Settings.</em>", "EvantheSpace 当前采用本地优先的存储方式。你可以随时导出自己的数据，也可以清空当前浏览器里的记录。") +
+          '<div class="page-grid"><section class="panel"><div class="panel-head"><div class="panel-title">数据与隐私</div><span class="tag green">LOCAL ONLY</span></div>' +
+          '<div class="settings-row"><div><strong>本地存储</strong><small>记录保存在当前浏览器的 localStorage，不会自动上传或跨设备同步。</small></div><span class="panel-kicker">ON DEVICE</span></div>' +
+          '<div class="settings-row"><div><strong>导出备份</strong><small>将当前焦点、记录与待办导出为 JSON 文件。</small></div><button class="btn" data-action="export">导出 JSON</button></div>' +
+          '<div class="settings-row"><div><strong>导入备份</strong><small>从之前导出的 JSON 文件恢复记录。</small></div><button class="btn" data-action="import">选择文件</button></div>' +
+          '<div class="settings-row"><div><strong>清空本地数据</strong><small>删除当前浏览器中 EvantheSpace 保存的所有记录。</small></div><button class="btn danger" data-action="clear">清空数据</button></div>' +
+          '<input type="file" id="importFile" accept="application/json,.json" hidden></section>' +
+          '<section class="panel"><div class="panel-title">关于这个空间</div><p style="margin-top:12px">EvantheSpace 是一个长期个人空间：既是工作台，也是实验室和私人档案。它不需要一次做完，而是随着你做过的项目、读过的论文、拍过的照片和走过的日子慢慢长出来。</p><div class="section-label">CURRENT BUILD</div><div class="settings-row"><div><strong>Version</strong><small>基础交互与本地记录</small></div><span class="panel-kicker">0.1.0</span></div><div class="settings-row"><div><strong>Next</strong><small>媒体导入、结构化项目与研究记录</small></div><span class="panel-kicker">0.2.0</span></div></section></div>';
+      }
+      function searchView(query) {
+        const q = query.toLowerCase();
+        const notes = state.notes.filter(function(n){return n.text.toLowerCase().includes(q);});
+        const tasks = state.tasks.filter(function(t){return t.text.toLowerCase().includes(q);});
+        return pageHead("FIND IN YOUR SPACE", "搜索 <em>Search.</em>", "搜索只会匹配当前浏览器中已经保存的文字记录与待办。") +
+          '<div class="section-label">MATCHED NOTES / 记录</div>' + (notes.length ? '<div class="entry-list">' + notes.map(function(n){return noteCard(n,true);}).join("") + '</div>' : emptyBlock("⌕","没有匹配的记录","试试其他关键词。")) +
+          '<div class="section-label">MATCHED TASKS / 待办</div>' + (tasks.length ? '<div class="panel">' + tasks.map(function(t){return '<div class="task-row ' + (t.done?'done':'') + '"><span>' + escapeHTML(t.text) + '</span></div>';}).join("") + '</div>' : '<div class="panel empty">没有匹配的待办。</div>');
+      }
+      function render() {
+        const view = document.getElementById("view");
+        const search = document.getElementById("globalSearch");
+        document.querySelectorAll("[data-view]").forEach(function(btn) {
+          if (btn.tagName === "BUTTON" && btn.closest(".nav")) {
+            if (btn.dataset.view === activeView) btn.setAttribute("aria-current","page");
+            else btn.removeAttribute("aria-current");
+          }
+        });
+        document.getElementById("crumb").textContent = "EVANTHESPACE / " + (names[activeView] || "OVERVIEW");
+        if (activeView === "overview") view.innerHTML = overview();
+        else if (activeView === "research") view.innerHTML = researchView();
+        else if (activeView === "projects") view.innerHTML = projectView();
+        else if (activeView === "learning") view.innerHTML = learningView();
+        else if (activeView === "fieldnotes") view.innerHTML = notesView(null, "随笔 <em>Field Notes.</em>", "THOUGHTS / OBSERVATIONS / IDEAS", "一个不必整理得很漂亮的地方。记录那些还没成为项目、论文或结论的想法。", "今天有什么想法、观察或问题？");
+        else if (activeView === "gallery") view.innerHTML = galleryView();
+        else if (activeView === "toolkit") view.innerHTML = toolkitView();
+        else if (activeView === "settings") view.innerHTML = settingsView();
+        else if (activeView === "search") view.innerHTML = searchView(search.value.trim());
+        else view.innerHTML = overview();
+        if (activeView !== "search" && search.value.trim()) {
+          activeView = "search";
+          view.innerHTML = searchView(search.value.trim());
+          document.getElementById("crumb").textContent = "EVANTHESPACE / SEARCH";
+        }
+      }
+      function addNote(text, type) {
+        const clean = String(text || "").trim();
+        if (!clean) return;
+        state.notes.unshift({id:id(), type:type || "idea", text:clean, createdAt:new Date().toISOString()});
+        saveState(); render(); showToast("已保存到你的空间。");
+      }
+      function addTask(text) {
+        const clean = String(text || "").trim();
+        if (!clean) return;
+        state.tasks.unshift({id:id(), text:clean, done:false, createdAt:new Date().toISOString()});
+        saveState(); render(); showToast("待办已添加。");
+      }
+      function exportData() {
+        const payload = {app:"EvantheSpace", version:1, exportedAt:new Date().toISOString(), data:state};
+        const blob = new Blob([JSON.stringify(payload,null,2)], {type:"application/json"});
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url; a.download = "evanthespace-backup-" + new Date().toISOString().slice(0,10) + ".json";
+        document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+        showToast("备份文件已生成。");
+      }
+      let timerSeconds = 25 * 60;
+      let timerInterval = null;
+      function updateTimer() {
+        const el = document.getElementById("timerDisplay");
+        if (el) el.textContent = String(Math.floor(timerSeconds/60)).padStart(2,"0") + ":" + String(timerSeconds%60).padStart(2,"0");
+      }
+      document.addEventListener("click", function(event) {
+        const viewButton = event.target.closest("[data-view]");
+        if (viewButton) {
+          activeView = viewButton.dataset.view;
+          const search = document.getElementById("globalSearch");
+          if (search) search.value = "";
+          render(); return;
+        }
+        const actionButton = event.target.closest("[data-action]");
+        if (!actionButton) return;
+        const action = actionButton.dataset.action;
+        const itemId = actionButton.dataset.id;
+        if (action === "delete-note") {
+          state.notes = state.notes.filter(function(n){return n.id !== itemId;});
+          saveState(); render(); showToast("记录已删除。");
+        } else if (action === "delete-task") {
+          state.tasks = state.tasks.filter(function(t){return t.id !== itemId;});
+          saveState(); render(); showToast("待办已删除。");
+        } else if (action === "new-project") { activeView="fieldnotes"; render(); const s=document.querySelector('#pageNoteForm select[name="type"]'); if(s)s.value="project"; }
+        else if (action === "new-research") { activeView="fieldnotes"; render(); const s=document.querySelector('#pageNoteForm select[name="type"]'); if(s)s.value="research"; }
+        else if (action === "new-learning") { activeView="fieldnotes"; render(); const s=document.querySelector('#pageNoteForm select[name="type"]'); if(s)s.value="learning"; }
+        else if (action === "new-moment") { activeView="fieldnotes"; render(); const s=document.querySelector('#pageNoteForm select[name="type"]'); if(s)s.value="moment"; }
+        else if (action === "export") exportData();
+        else if (action === "import") document.getElementById("importFile").click();
+        else if (action === "clear") {
+          if (confirm("确定清空当前浏览器中的所有 EvantheSpace 数据吗？建议先导出备份。")) {
+            state = blankState(); saveState(); render(); showToast("本地数据已清空。");
+          }
+        } else if (action === "timer-toggle") {
+          if (timerInterval) {
+            clearInterval(timerInterval); timerInterval=null; actionButton.textContent="继续专注";
+          } else {
+            actionButton.textContent="暂停";
+            timerInterval=setInterval(function(){
+              if (timerSeconds>0) { timerSeconds--; updateTimer(); }
+              else { clearInterval(timerInterval); timerInterval=null; showToast("专注时段结束，休息一下吧。"); const b=document.getElementById("timerButton"); if(b)b.textContent="重新开始"; }
+            },1000);
+          }
+        } else if (action === "timer-reset") {
+          clearInterval(timerInterval); timerInterval=null; timerSeconds=25*60; updateTimer();
+          const b=document.getElementById("timerButton"); if(b)b.textContent="开始专注";
+        }
+      });
+      document.addEventListener("change", function(event) {
+        const target = event.target;
+        if (target.matches('[data-action="toggle-task"]')) {
+          const task = state.tasks.find(function(t){return t.id===target.dataset.id;});
+          if (task) { task.done=target.checked; saveState(); render(); }
+        }
+        if (target.id === "importFile" && target.files && target.files[0]) {
+          const reader = new FileReader();
+          reader.onload = function() {
+            try {
+              const parsed=JSON.parse(reader.result);
+              const incoming=parsed.data || parsed;
+              if (!incoming || !Array.isArray(incoming.notes) || !Array.isArray(incoming.tasks)) throw new Error("invalid");
+              state={focus:typeof incoming.focus==="string"?incoming.focus:"",notes:incoming.notes,tasks:incoming.tasks};
+              saveState(); render(); showToast("备份已导入。");
+            } catch (_) { showToast("文件格式不正确，无法导入。"); }
+            target.value="";
+          };
+          reader.readAsText(target.files[0]);
+        }
+      });
+      document.addEventListener("submit", function(event) {
+        const form = event.target;
+        if (form.id === "quickNoteForm" || form.id === "pageNoteForm") {
+          event.preventDefault();
+          const fd=new FormData(form);
+          addNote(fd.get("text"),fd.get("type"));
+        } else if (form.id === "quickTaskForm") {
+          event.preventDefault();
+          const fd=new FormData(form);
+          addTask(fd.get("text"));
+        }
+      });
+      document.addEventListener("keydown", function(event) {
+        if (event.target.id === "focusInput" && event.key === "Enter") {
+          event.preventDefault(); state.focus=event.target.value.trim(); saveState(); render(); showToast("当前焦点已更新。");
+        }
+      });
+      document.addEventListener("focusout", function(event) {
+        if (event.target.id === "focusInput") {
+          state.focus=event.target.value.trim(); saveState();
+        }
+      });
+      document.getElementById("globalSearch").addEventListener("input", function(event) {
+        const query=event.target.value.trim();
+        if (query) { activeView="search"; render(); event.target.value=query; event.target.focus(); }
+        else if (activeView==="search") { activeView="overview"; render(); }
+      });
+      render();
+    })();
+  </script>
+</body>
+</html>
