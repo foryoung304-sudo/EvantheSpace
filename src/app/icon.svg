@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 44" fill="none">
+  <title>Evanthe</title>
+  <rect width="44" height="44" rx="12" fill="#17211B"/>
+  <ellipse cx="22" cy="22" rx="14.5" ry="6.6" transform="rotate(-26 22 22)" stroke="#E08A45" stroke-width="1.65"/>
+  <path d="M22 10L23.9 20.1L34 22L23.9 23.9L22 34L20.1 23.9L10 22L20.1 20.1Z" fill="#F7F7F1"/>
+  <circle cx="31.8" cy="14.4" r="2.4" fill="#E08A45"/>
+</svg>

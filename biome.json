@@ -1,0 +1,9 @@
+{
+  "css": { "parser": { "tailwindDirectives": true } },
+  "formatter": { "indentStyle": "space", "lineWidth": 100 },
+  "linter": {
+    "rules": {
+      "style": { "noDescendingSpecificity": "off" }
+    }
+  }
+}
