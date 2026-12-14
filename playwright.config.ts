@@ -5,10 +5,13 @@ const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH;
 
 export default defineConfig({
   testDir: "./tests",
+  testMatch: ["m1-e2e.spec.ts"],
+  workers: 1,
   webServer: {
-    command: "npm run start -- --port 3221",
-    url: baseURL,
+    command: "node tests/m1-e2e-server.mjs",
+    url: `${baseURL}/login`,
     reuseExistingServer: false,
+    timeout: 60_000,
   },
   use: {
     baseURL,

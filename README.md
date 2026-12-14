@@ -1,35 +1,59 @@
 # Evanthe Space
 
-Milestone 0 提供可在本机运行的 Home 设计预览，以及后续私人平台的产品与工程规划。**没有登录保护或数据存储。请只输入临时测试文字，刷新后清空。** 不要将此预览部署到公网或接入真实档案。
+当前已完成 **Milestone 0（产品与视觉基线）** 与 **Milestone 1（私人数据边界、单所有者鉴权、私有附件基座与加密灾备）**。正式入口默认强制鉴权，未登录访问 `/` 自动跳转 `/login`，无公开注册，无未认证预览泄漏。
 
-## 本地运行
+## 本地运行（M1）
 
-在项目根目录使用 [Node.js 26.15.0 LTS](https://nodejs.org/en/download) 与 npm。首次安装需要访问 npm 注册表。页面使用本地插图和字体。
+在项目根目录使用 Node.js 24+/26 LTS 与 npm。页面全部使用本地字体与插图，零外域请求。
 
 ```sh
 npm ci
+```
+
+1. 准备环境变量（参考 [`.env.example`](.env.example)，**不要提交真实 `.env`**；生产环境使用 [`docker-compose.yml`](docker-compose.yml) + Compose `secrets`）：
+   - 生产 / Docker PostgreSQL：`DATABASE_URL=postgresql://...`
+   - 无 Docker 本机调试：`DATABASE_URL=pglite://../evanthe-private-data/db`（必须指向**仓库外**路径）
+   - 私有附件目录：`PRIVATE_STORAGE_DIR=../evanthe-private-data/files`（必须指向**仓库外**路径）
+   - 信任来源：`APP_ORIGIN=http://127.0.0.1:3000`（本机 HTTP 调试另设 `ALLOW_INSECURE_LOCAL_COOKIE=1`；HTTPS 生产环境禁止设置）
+2. 执行数据库迁移与唯一所有者初始化（主机终端无回显输入口令，严禁通过 URL 或命令行参数传明文密码）：
+
+```sh
+npm run cli -- migrate
+npm run cli -- init-owner --tz Asia/Shanghai
+```
+
+3. 构建并启动：
+
+```sh
 npm run build
 npm run start
 ```
 
-打开 [本机首页](http://127.0.0.1:3000/)。开发时可单独运行 `npm run dev`。端口占用时用 `npm run start -- --port 3100`。在启动终端按 Ctrl+C 停止。M0 无需数据库、Docker、账号、环境变量或密钥。
+打开 [http://127.0.0.1:3000/](http://127.0.0.1:3000/)（未登录自动跳转 `/login`）。
 
-- 横滑周历翻页，点击月份展开整月。每天最多三条关注，勾选或撤回，点文字编辑或删除。
-- [看 12 秒交互演示](docs/preview/interaction.mp4)。写一句临时文字，把红图钉拖到日期上。拖动关注右侧的把手可改期，也可点击图钉或把手选日期。撤销添加时原文仍在临时收件箱。
-- 输入速记，点击记录或按 Ctrl / ⌘ + Enter。打开收件箱、最近动态或时间线查看来源。Ctrl / ⌘ + K 搜索当前页面的关注与速记。
-- 点击时钟展开风景视图，选择轨道、余晖与夜幕。导航区的太阳或月亮切换首页深浅色。五个模块入口展示规划说明，点击「本地预览」查看使用边界。
+## 主机维护命令
+
+```sh
+npm run cli -- migrate
+npm run cli -- init-owner --tz Asia/Shanghai
+npm run cli -- reset-password
+npm run cli -- export --out ../evanthe-backups/portable.evsp
+npm run cli -- backup --out ../evanthe-backups/recovery.evsp
+npm run cli -- restore --in ../evanthe-backups/recovery.evsp
+```
 
 ## 验证
 
 ```sh
 npm run typecheck
 npm run lint
+npm run test:unit
 npm run build
-npx playwright install chromium
-npm test
+npm run test:e2e
 ```
 
-首次使用 Playwright 需要安装浏览器。也可将 `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` 设为本机兼容的 Chromium 可执行文件路径。测试自动在 `127.0.0.1:3221` 启动已构建的版本。浏览器用例使用合成输入，无需真实数据。
+- `npm run test:unit`（Vitest）：基于嵌入式 PostgreSQL（PGlite）验证 M1.1 空库/幂等迁移、M1.2 并发单所有者初始化与 12h 闲置 / 7d 绝对过期会话、M1.3 私有附件暂存/魔数/路径越界/删除、M1.4 加密便携导出与隔离灾备恢复（含缺件/篡改中止与旧会话清空）。
+- `npm run test:e2e`（Playwright）：基于隔离临时库与生产构建验证 desktop（1440×960）、tablet（820×1180）、phone（390×844）三端的匿名拦截、401/403 跨站防护、真实登录、时区持久化与退出失效。
 
 ## 设计与规划
 
@@ -46,4 +70,4 @@ npm test
 
 ## 仓库与数据
 
-本仓库只放应用、文档、无私人内容的设计素材和测试。不要把真实日记、照片、附件、数据库、导出物、日志、密钥或备份放进项目目录。Git 忽略规则仅作辅助。后续生产部署需要独立权限与仓库外存储。M1 及后续任务须另行启动。
+本仓库只放代码、文档、无私人内容的设计素材和测试。**严禁**把真实日记、照片、附件、数据库、导出物、日志、密钥或备份放进项目目录。

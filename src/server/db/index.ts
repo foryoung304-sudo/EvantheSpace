@@ -1,0 +1,115 @@
+import fs from "node:fs";
+import path from "node:path";
+import type { PGlite } from "@electric-sql/pglite";
+import { drizzle as drizzlePg, type NodePgDatabase } from "drizzle-orm/node-postgres";
+import { drizzle as drizzlePglite } from "drizzle-orm/pglite";
+import { Pool } from "pg";
+import { getDatabaseUrl } from "../config";
+import * as schema from "./schema";
+
+export type AppDatabase = NodePgDatabase<typeof schema>;
+
+export interface DatabaseHandle {
+  db: AppDatabase;
+  execSql: (sqlText: string) => Promise<void>;
+  close: () => Promise<void>;
+  driver: "pg" | "pglite";
+}
+
+async function openPglite(rawUrl: string): Promise<DatabaseHandle> {
+  const { PGlite: PGliteCtor } = await import("@electric-sql/pglite");
+  const target = rawUrl.slice("pglite://".length);
+  let client: PGlite;
+  if (!target || target === "memory" || target === ":memory:") {
+    client = new PGliteCtor();
+  } else {
+    const resolved = path.resolve(target);
+    fs.mkdirSync(resolved, { recursive: true });
+    client = new PGliteCtor(resolved);
+  }
+  await client.waitReady;
+  await client.exec("SET TIME ZONE 'UTC';");
+  const db = drizzlePglite(client, { schema }) as unknown as AppDatabase;
+  return {
+    db,
+    driver: "pglite",
+    async execSql(sqlText: string) {
+      await client.exec(sqlText);
+    },
+    async close() {
+      await client.close();
+    },
+  };
+}
+
+async function openPostgres(rawUrl: string): Promise<DatabaseHandle> {
+  const pool = new Pool({
+    connectionString: rawUrl,
+    max: 10,
+    idleTimeoutMillis: 30_000,
+    connectionTimeoutMillis: 5_000,
+  });
+  pool.on("connect", (client) => {
+    void client.query("SET TIME ZONE 'UTC'");
+  });
+  const db = drizzlePg(pool, { schema });
+  return {
+    db,
+    driver: "pg",
+    async execSql(sqlText: string) {
+      const client = await pool.connect();
+      try {
+        await client.query(sqlText);
+      } finally {
+        client.release();
+      }
+    },
+    async close() {
+      await pool.end();
+    },
+  };
+}
+
+export async function createDatabaseHandle(databaseUrl: string): Promise<DatabaseHandle> {
+  if (!databaseUrl) {
+    throw new Error("DATABASE_URL is not configured");
+  }
+  if (databaseUrl.startsWith("pglite://")) {
+    return openPglite(databaseUrl);
+  }
+  if (databaseUrl.startsWith("postgres://") || databaseUrl.startsWith("postgresql://")) {
+    return openPostgres(databaseUrl);
+  }
+  throw new Error("Unsupported DATABASE_URL scheme");
+}
+
+const globalForDb = globalThis as typeof globalThis & {
+  __evantheDbHandle?: Promise<DatabaseHandle>;
+  __evantheDbUrl?: string;
+};
+
+export async function getDatabaseHandle(): Promise<DatabaseHandle> {
+  const url = getDatabaseUrl();
+  if (!url) {
+    throw new Error("DATABASE_URL is not configured");
+  }
+  if (!globalForDb.__evantheDbHandle || globalForDb.__evantheDbUrl !== url) {
+    globalForDb.__evantheDbUrl = url;
+    globalForDb.__evantheDbHandle = createDatabaseHandle(url);
+  }
+  return globalForDb.__evantheDbHandle;
+}
+
+export async function getDb(): Promise<AppDatabase> {
+  const handle = await getDatabaseHandle();
+  return handle.db;
+}
+
+export async function resetGlobalDatabaseHandle(): Promise<void> {
+  if (globalForDb.__evantheDbHandle) {
+    const existing = await globalForDb.__evantheDbHandle;
+    await existing.close();
+  }
+  globalForDb.__evantheDbHandle = undefined;
+  globalForDb.__evantheDbUrl = undefined;
+}

@@ -1,0 +1,66 @@
+services:
+  db:
+    image: postgres:19.0-bookworm@sha256:f8b826440669ad283328d2ac8326682539eddd91867904ad5abf4ec19269d241
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: evanthe_space
+      POSTGRES_USER: evanthe_migrator
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+      TZ: UTC
+    secrets:
+      - db_password
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    networks:
+      - internal
+    # Database port is intentionally NOT published to the host.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U evanthe_migrator -d evanthe_space"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      HOSTNAME: "0.0.0.0"
+      NEXT_TELEMETRY_DISABLED: "1"
+      DATABASE_URL_FILE: /run/secrets/app_database_url
+      PRIVATE_STORAGE_DIR: /var/lib/evanthe-space/files
+      APP_ORIGIN: "${APP_ORIGIN:?APP_ORIGIN must be set to your HTTPS origin}"
+    secrets:
+      - app_database_url
+    volumes:
+      - private_files:/var/lib/evanthe-space/files
+    ports:
+      # Loopback only; expose remotely only via host TLS reverse proxy + private VPN.
+      - "127.0.0.1:3000:3000"
+    networks:
+      - internal
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  internal:
+    internal: true
+
+volumes:
+  pg_data:
+  private_files:
+
+secrets:
+  db_password:
+    file: ${EVANTHE_SECRETS_DIR:?Set EVANTHE_SECRETS_DIR outside repo}/db_password.txt
+  app_database_url:
+    file: ${EVANTHE_SECRETS_DIR:?Set EVANTHE_SECRETS_DIR outside repo}/app_database_url.txt

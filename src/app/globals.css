@@ -321,6 +321,9 @@ main {
 }
 
 .badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-family: var(--font-mono);
   font-size: 10.5px;
   letter-spacing: 0.1em;
@@ -2470,4 +2473,214 @@ dialog:has(.scene) .icon-btn {
   #home .mod:hover .arrow {
     transform: none;
   }
+}
+
+/* ---------- Milestone 1: Login & Owner Settings ---------- */
+.login-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+
+.login-top {
+  display: flex;
+  justify-content: flex-end;
+  padding: 20px clamp(20px, 4vw, 48px) 0;
+}
+
+.login-main {
+  margin: auto;
+  max-width: 500px;
+  width: 100%;
+  padding: 24px 20px 64px;
+}
+
+.login-card {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: clamp(26px, 4vw, 38px);
+  box-shadow: var(--shadow);
+  position: relative;
+  overflow: hidden;
+}
+
+.login-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 5px;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--home) 0 26px,
+    var(--toolbox) 26px 52px,
+    var(--learning) 52px 78px,
+    var(--research) 78px 104px,
+    var(--projects) 104px 130px,
+    var(--journal) 130px 156px
+  );
+}
+
+.login-brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 4px;
+}
+
+.login-emblem {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  border: 1.5px solid var(--ink);
+  display: grid;
+  place-items: center;
+  background: var(--panel2);
+  flex: none;
+}
+
+.login-title {
+  font-family: var(--font-mono);
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  margin: 4px 0 0;
+  line-height: 1.2;
+}
+
+.login-title em {
+  font-family: var(--font-italic);
+  font-style: italic;
+  font-size: 28px;
+  letter-spacing: 0;
+  margin-right: 4px;
+}
+
+.login-sub {
+  margin: 18px 0 0;
+  font-size: 14px;
+  line-height: 1.75;
+  color: var(--ink2);
+}
+
+.login-form {
+  margin-top: 22px;
+  display: grid;
+  gap: 14px;
+}
+
+.login-field,
+.settings-field {
+  display: grid;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink2);
+}
+
+.login-field input {
+  width: 100%;
+  padding: 12px 14px;
+  background: var(--panel2);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  font-size: 15px;
+  color: var(--ink);
+}
+
+.login-field input:focus {
+  outline: none;
+  border-color: var(--home);
+}
+
+.login-submit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: var(--ink);
+  color: var(--bg);
+  font-weight: 700;
+  font-size: 14.5px;
+  min-height: 46px;
+  border-radius: 999px;
+}
+
+[data-theme="night"] .login-submit {
+  background: #e9ebe4;
+  color: #17211b;
+}
+
+.login-submit:enabled:hover {
+  background: var(--home);
+  color: #ffffff;
+}
+
+.login-submit:disabled {
+  opacity: 0.45;
+}
+
+.login-foot {
+  margin: 20px 0 0;
+  padding-top: 16px;
+  border-top: 1px dashed var(--line);
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--muted);
+}
+
+.login-foot code {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--bg2);
+  color: var(--ink);
+}
+
+.m1-status-card {
+  margin-top: 22px;
+}
+
+.m1-tz-label {
+  font-size: 12px;
+  color: var(--home);
+  font-weight: 600;
+}
+
+.m1-blank-note {
+  margin: 14px 0 2px;
+  font-size: 14px;
+  line-height: 1.75;
+  color: var(--ink2);
+}
+
+.m1-core-summary {
+  margin: 12px 0 0;
+  font-size: 14.5px;
+  line-height: 1.75;
+  opacity: 0.88;
+}
+
+.settings-form {
+  display: grid;
+  gap: 12px;
+}
+
+.settings-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 4px;
+}
+
+.settings-actions .delete {
+  margin-right: auto;
+}
+
+.settings-sep {
+  border: 0;
+  border-top: 1px dashed var(--line);
+  margin: 22px 0;
 }

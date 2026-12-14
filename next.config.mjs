@@ -3,6 +3,7 @@ const config = {
   devIndicators: false,
   poweredByHeader: false,
   images: { unoptimized: true },
+  serverExternalPackages: ["@node-rs/argon2", "@electric-sql/pglite", "pg"],
   async headers() {
     return [
       {
@@ -11,6 +12,7 @@ const config = {
           { key: "X-Robots-Tag", value: "noindex, nofollow" },
           { key: "Referrer-Policy", value: "no-referrer" },
           { key: "X-Content-Type-Options", value: "nosniff" },
+          { key: "Cache-Control", value: "private, no-store, max-age=0" },
           {
             key: "Content-Security-Policy",
             value:
