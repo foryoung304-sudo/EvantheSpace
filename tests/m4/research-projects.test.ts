@@ -403,7 +403,7 @@ describe("M4.4 — Projects pause/restart, milestones no auto-close, bidirection
         "backup-passphrase-m4",
       );
       const verified = readAndVerifyPortableExport(portableFile, "backup-passphrase-m4");
-      expect(verified.formatVersion).toBe(4);
+      expect(verified.formatVersion).toBe(5);
       expect(verified.counts.projects).toBe(1);
       expect(verified.counts.experiments).toBe(1);
       expect(verified.counts.milestones).toBe(1);

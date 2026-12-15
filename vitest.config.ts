@@ -13,6 +13,7 @@ export default defineConfig({
       "tests/m2/**/*.test.ts",
       "tests/m3/**/*.test.ts",
       "tests/m4/**/*.test.ts",
+      "tests/m5/**/*.test.ts",
     ],
     environment: "node",
     testTimeout: 30_000,

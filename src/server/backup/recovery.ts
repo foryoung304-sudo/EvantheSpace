@@ -18,6 +18,8 @@ import {
   type ItemKind,
   itemLinks,
   items,
+  type JournalKind,
+  journalEntries,
   learningLogs,
   learningPaths,
   learningSteps,
@@ -41,7 +43,7 @@ import { decryptEnvelope, encryptEnvelope } from "./crypto";
 
 export interface RecoveryBackupPayload {
   kind: "recovery_backup";
-  formatVersion: 4;
+  formatVersion: 5;
   schemaVersion: string;
   createdAt: string;
   counts: {
@@ -67,6 +69,7 @@ export interface RecoveryBackupPayload {
     architectureRecords: number;
     developmentLogs: number;
     milestones: number;
+    journalEntries: number;
     itemLinks: number;
     timelineEvents: number;
     files: number;
@@ -228,6 +231,18 @@ export interface RecoveryBackupPayload {
     createdAt: string;
     updatedAt: string;
   }>;
+  journalEntries: Array<{
+    id: string;
+    kind: JournalKind;
+    localDate: string;
+    body: string;
+    mood: string | null;
+    musicTitle: string | null;
+    musicArtist: string | null;
+    unlockAt: string | null;
+    createdAt: string;
+    updatedAt: string;
+  }>;
   itemLinks: Array<{ sourceId: string; targetId: string; createdAt: string }>;
   timelineEvents: Array<{
     id: string;
@@ -243,7 +258,8 @@ export interface RecoveryBackupPayload {
     byteSize: number;
     sha256: string;
     state: "ready";
-    itemId: string;
+    itemId: string | null;
+    journalEntryId: string | null;
     createdAt: string;
     updatedAt: string;
   }>;
@@ -283,6 +299,7 @@ export async function createRecoveryBackup(
     archRows,
     devLogRows,
     milestoneRows,
+    journalRows,
     linkRows,
     eventRows,
     readyFileRows,
@@ -308,6 +325,7 @@ export async function createRecoveryBackup(
     db.select().from(architectureRecords),
     db.select().from(developmentLogs),
     db.select().from(milestones),
+    db.select().from(journalEntries),
     db.select().from(itemLinks),
     db.select().from(timelineEvents),
     db.select().from(files).where(eq(files.state, "ready")),
@@ -317,8 +335,8 @@ export async function createRecoveryBackup(
   const blobsBase64: Record<string, string> = {};
 
   for (const f of readyFileRows) {
-    if (!f.itemId) {
-      throw new Error(`备份中止：文件缺少父对象关联 ${f.id}`);
+    if (Boolean(f.itemId) === Boolean(f.journalEntryId)) {
+      throw new Error(`备份中止：文件父对象归属不合法 ${f.id}`);
     }
     const diskPath = resolveSafeStoragePath(storageDir, f.storageKey);
     if (!fs.existsSync(diskPath)) {
@@ -337,6 +355,7 @@ export async function createRecoveryBackup(
       sha256: f.sha256,
       state: "ready",
       itemId: f.itemId,
+      journalEntryId: f.journalEntryId,
       createdAt: f.createdAt.toISOString(),
       updatedAt: f.updatedAt.toISOString(),
     });
@@ -346,7 +365,7 @@ export async function createRecoveryBackup(
   const owner = ownerRows[0];
   const payload: RecoveryBackupPayload = {
     kind: "recovery_backup",
-    formatVersion: 4,
+    formatVersion: 5,
     schemaVersion: CURRENT_SCHEMA_VERSION,
     createdAt: new Date().toISOString(),
     counts: {
@@ -372,6 +391,7 @@ export async function createRecoveryBackup(
       architectureRecords: archRows.length,
       developmentLogs: devLogRows.length,
       milestones: milestoneRows.length,
+      journalEntries: journalRows.length,
       itemLinks: linkRows.length,
       timelineEvents: eventRows.length,
       files: fileEntries.length,
@@ -542,6 +562,18 @@ export async function createRecoveryBackup(
       createdAt: m.createdAt.toISOString(),
       updatedAt: m.updatedAt.toISOString(),
     })),
+    journalEntries: journalRows.map((j) => ({
+      id: j.id,
+      kind: j.kind,
+      localDate: j.localDate,
+      body: j.body,
+      mood: j.mood,
+      musicTitle: j.musicTitle,
+      musicArtist: j.musicArtist,
+      unlockAt: j.unlockAt ? j.unlockAt.toISOString() : null,
+      createdAt: j.createdAt.toISOString(),
+      updatedAt: j.updatedAt.toISOString(),
+    })),
     itemLinks: linkRows.map((l) => ({
       sourceId: l.sourceId,
       targetId: l.targetId,
@@ -582,7 +614,7 @@ export async function restoreRecoveryBackup(
   const decrypted = decryptEnvelope(encrypted, passphrase);
   const payload = JSON.parse(decrypted.toString("utf8")) as RecoveryBackupPayload;
 
-  if (payload.kind !== "recovery_backup" || payload.formatVersion !== 4) {
+  if (payload.kind !== "recovery_backup" || payload.formatVersion !== 5) {
     throw new Error("无效的恢复备份格式");
   }
   if (payload.schemaVersion !== CURRENT_SCHEMA_VERSION) {
@@ -613,6 +645,7 @@ export async function restoreRecoveryBackup(
     payload.counts.architectureRecords !== payload.architectureRecords.length ||
     payload.counts.developmentLogs !== payload.developmentLogs.length ||
     payload.counts.milestones !== payload.milestones.length ||
+    payload.counts.journalEntries !== payload.journalEntries.length ||
     payload.counts.itemLinks !== payload.itemLinks.length ||
     payload.counts.timelineEvents !== payload.timelineEvents.length ||
     payload.counts.files !== payload.files.length
@@ -621,10 +654,16 @@ export async function restoreRecoveryBackup(
   }
 
   const itemIdSet = new Set(payload.items.map((i) => i.id));
+  const journalIdSet = new Set(payload.journalEntries.map((j) => j.id));
   const decodedBlobs = new Map<string, Buffer>();
 
   for (const f of payload.files) {
-    if (!isValidUuid(f.id) || !isValidUuid(f.storageKey) || !itemIdSet.has(f.itemId)) {
+    const hasItem = Boolean(f.itemId);
+    const hasJournal = Boolean(f.journalEntryId);
+    const parentValid =
+      hasItem !== hasJournal &&
+      (hasItem ? itemIdSet.has(f.itemId as string) : journalIdSet.has(f.journalEntryId as string));
+    if (!isValidUuid(f.id) || !isValidUuid(f.storageKey) || !parentValid) {
       throw new Error(`备份文件归属或标识非法: ${f.id}`);
     }
     const b64 = payload.blobsBase64[f.storageKey];
@@ -679,6 +718,7 @@ export async function restoreRecoveryBackup(
       await tx.delete(focusItems);
       await tx.delete(captures);
       await tx.delete(files);
+      await tx.delete(journalEntries);
       await tx.delete(items);
       await tx.delete(owners);
 
@@ -933,6 +973,21 @@ export async function restoreRecoveryBackup(
         });
       }
 
+      for (const j of payload.journalEntries) {
+        await tx.insert(journalEntries).values({
+          id: j.id,
+          kind: j.kind,
+          localDate: j.localDate,
+          body: j.body,
+          mood: j.mood,
+          musicTitle: j.musicTitle,
+          musicArtist: j.musicArtist,
+          unlockAt: j.unlockAt ? new Date(j.unlockAt) : null,
+          createdAt: new Date(j.createdAt),
+          updatedAt: new Date(j.updatedAt),
+        });
+      }
+
       for (const f of payload.files) {
         await tx.insert(files).values({
           id: f.id,
@@ -943,6 +998,7 @@ export async function restoreRecoveryBackup(
           sha256: f.sha256,
           state: "ready",
           itemId: f.itemId,
+          journalEntryId: f.journalEntryId,
           createdAt: new Date(f.createdAt),
           updatedAt: new Date(f.updatedAt),
         });
@@ -973,6 +1029,7 @@ export async function restoreRecoveryBackup(
       restoredArch,
       restoredDevLogs,
       restoredMilestones,
+      restoredJournals,
       restoredLinks,
       restoredEvents,
       restoredFiles,
@@ -1000,6 +1057,7 @@ export async function restoreRecoveryBackup(
       targetHandle.db.select().from(architectureRecords),
       targetHandle.db.select().from(developmentLogs),
       targetHandle.db.select().from(milestones),
+      targetHandle.db.select().from(journalEntries),
       targetHandle.db.select().from(itemLinks),
       targetHandle.db.select().from(timelineEvents),
       targetHandle.db.select().from(files),
@@ -1029,6 +1087,7 @@ export async function restoreRecoveryBackup(
       restoredArch.length !== payload.architectureRecords.length ||
       restoredDevLogs.length !== payload.developmentLogs.length ||
       restoredMilestones.length !== payload.milestones.length ||
+      restoredJournals.length !== payload.journalEntries.length ||
       restoredLinks.length !== payload.itemLinks.length ||
       restoredEvents.length !== payload.timelineEvents.length ||
       restoredFiles.length !== payload.files.length

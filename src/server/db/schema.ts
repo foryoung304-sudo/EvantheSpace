@@ -67,6 +67,9 @@ export type AttachmentParentKind = (typeof ATTACHMENT_PARENT_KINDS)[number];
 export const FILE_STATES = ["staged", "ready", "pending_delete"] as const;
 export type FileState = (typeof FILE_STATES)[number];
 
+export const JOURNAL_KINDS = ["diary", "idea", "letter"] as const;
+export type JournalKind = (typeof JOURNAL_KINDS)[number];
+
 export const TIMELINE_ACTIONS = [
   "created",
   "completed",
@@ -119,6 +122,26 @@ export const items = pgTable(
   (table) => [index("items_kind_idx").on(table.kind)],
 );
 
+export const journalEntries = pgTable(
+  "journal_entries",
+  {
+    id: uuid("id").primaryKey(),
+    kind: text("kind").$type<JournalKind>().notNull(),
+    localDate: date("local_date", { mode: "string" }).notNull(),
+    body: text("body").notNull(),
+    mood: text("mood"),
+    musicTitle: text("music_title"),
+    musicArtist: text("music_artist"),
+    unlockAt: timestamp("unlock_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("journal_entries_local_date_id_idx").on(table.localDate, table.id),
+    index("journal_entries_kind_unlock_idx").on(table.kind, table.unlockAt),
+  ],
+);
+
 export const files = pgTable(
   "files",
   {
@@ -130,10 +153,17 @@ export const files = pgTable(
     sha256: text("sha256").notNull(),
     state: text("state").$type<FileState>().notNull(),
     itemId: uuid("item_id").references(() => items.id, { onDelete: "set null" }),
+    journalEntryId: uuid("journal_entry_id").references(() => journalEntries.id, {
+      onDelete: "set null",
+    }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (table) => [index("files_item_id_idx").on(table.itemId), index("files_state_idx").on(table.state)],
+  (table) => [
+    index("files_item_id_idx").on(table.itemId),
+    index("files_journal_entry_id_idx").on(table.journalEntryId),
+    index("files_state_idx").on(table.state),
+  ],
 );
 
 export const focusItems = pgTable(

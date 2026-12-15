@@ -12,7 +12,7 @@ import {
   Wrench,
 } from "lucide-react";
 import Link from "next/link";
-import { type Space, spaces } from "@/features/home/preview";
+import type { Space } from "@/features/home/preview";
 
 export function BrandMark({ size = 26 }: { size?: number }) {
   return (
@@ -39,17 +39,14 @@ export function SpaceRail({
   active,
   dark,
   onToggleDark,
-  onOpenSpace,
   onOpenTimeline,
 }: {
-  active: "home" | "toolbox" | "learning" | "research" | "projects";
+  active: "home" | "toolbox" | "learning" | "research" | "projects" | "journal";
   dark: boolean;
   onToggleDark: () => void;
-  onOpenSpace: (space: Space) => void;
+  onOpenSpace?: (space: Space) => void;
   onOpenTimeline?: () => void;
 }) {
-  const journalSpace = spaces.find((s) => s.key === "journal");
-
   return (
     <aside className="rail">
       <Link href="/" aria-label="Evanthe Space" className="mark" title="Evanthe Space">
@@ -116,19 +113,18 @@ export function SpaceRail({
           <i />
         </Link>
 
-        {journalSpace && (
-          <button
-            type="button"
-            style={{ "--c": "var(--journal)" } as React.CSSProperties}
-            onClick={() => onOpenSpace(journalSpace)}
-            aria-label={journalSpace.name}
-            title={journalSpace.name}
-          >
-            <Notebook />
-            <span>{journalSpace.name}</span>
-            <i />
-          </button>
-        )}
+        <Link
+          href="/journal"
+          prefetch={false}
+          style={{ "--c": "var(--journal)" } as React.CSSProperties}
+          aria-current={active === "journal" ? "page" : undefined}
+          aria-label="日记"
+          title="日记"
+        >
+          <Notebook />
+          <span>日记</span>
+          <i />
+        </Link>
 
         {onOpenTimeline ? (
           <button
@@ -161,7 +157,7 @@ export function SpaceRail({
         {dark ? <Sun size={18} /> : <Moon size={18} />}
       </button>
       <div className="ver" aria-hidden="true">
-        EVANTHE SPACE · M4
+        EVANTHE SPACE · M5
       </div>
     </aside>
   );

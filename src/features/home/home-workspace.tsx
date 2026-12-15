@@ -1066,11 +1066,11 @@ export function HomeWorkspace({ initialOverview }: { initialOverview: InitialHom
             </div>
           </Link>
 
-          <button
-            type="button"
+          <Link
+            href="/journal"
+            prefetch={false}
             className="mod m-journal"
-            aria-label="查看日记规划"
-            onClick={() => setPanel({ kind: "space", space: byKey.journal })}
+            aria-label="进入日记私密空间"
           >
             <div className="veil" aria-hidden="true" />
             <div className="inner">
@@ -1084,10 +1084,10 @@ export function HomeWorkspace({ initialOverview }: { initialOverview: InitialHom
               <h3>Journal</h3>
               <p className="cap">{byKey.journal.scope}</p>
               <div className="song" aria-hidden="true">
-                <span>M5 独立私密空间 · 未来信件按服务端时间启封 · 永不泄漏至首页与时间线</span>
+                <span>独立私密边界 · 未来信件按服务端时间启封 · 永不泄漏至首页与时间线</span>
               </div>
             </div>
-          </button>
+          </Link>
         </section>
 
         {/* Bottom Vertical-Spine Recent Activity + Shared Design Tokens */}

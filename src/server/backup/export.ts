@@ -16,6 +16,7 @@ import {
   focusItems,
   itemLinks,
   items,
+  journalEntries,
   learningLogs,
   learningPaths,
   learningSteps,
@@ -35,7 +36,8 @@ import { decryptEnvelope, encryptEnvelope } from "./crypto";
 
 export interface PortableFileManifestEntry {
   id: string;
-  itemId: string;
+  itemId: string | null;
+  journalEntryId: string | null;
   originalName: string;
   mediaType: string;
   byteSize: number;
@@ -45,7 +47,7 @@ export interface PortableFileManifestEntry {
 
 export interface PortableBundlePayload {
   kind: "portable_export";
-  formatVersion: 4;
+  formatVersion: 5;
   schemaVersion: string;
   exportedAt: string;
   includesJournalNotice: true;
@@ -74,6 +76,7 @@ export interface PortableBundlePayload {
     architectureRecords: number;
     developmentLogs: number;
     milestones: number;
+    journalEntries: number;
     itemLinks: number;
     timelineEvents: number;
     files: number;
@@ -228,6 +231,18 @@ export interface PortableBundlePayload {
     createdAt: string;
     updatedAt: string;
   }>;
+  journalEntries: Array<{
+    id: string;
+    kind: string;
+    localDate: string;
+    body: string;
+    mood: string | null;
+    musicTitle: string | null;
+    musicArtist: string | null;
+    unlockAt: string | null;
+    createdAt: string;
+    updatedAt: string;
+  }>;
   itemLinks: Array<{ sourceId: string; targetId: string; createdAt: string }>;
   timelineEvents: Array<{ id: string; itemId: string; action: string; occurredAt: string }>;
   files: PortableFileManifestEntry[];
@@ -271,6 +286,7 @@ export async function createPortableExport(
     archRows,
     devLogRows,
     milestoneRows,
+    journalRows,
     linkRows,
     eventRows,
     readyFileRows,
@@ -296,6 +312,7 @@ export async function createPortableExport(
     db.select().from(architectureRecords),
     db.select().from(developmentLogs),
     db.select().from(milestones),
+    db.select().from(journalEntries),
     db.select().from(itemLinks),
     db.select().from(timelineEvents),
     db.select().from(files).where(eq(files.state, "ready")),
@@ -305,8 +322,8 @@ export async function createPortableExport(
   const blobsBase64: Record<string, string> = {};
 
   for (const f of readyFileRows) {
-    if (!f.itemId) {
-      throw new Error(`就绪文件缺少父对象关联: ${f.id}`);
+    if (Boolean(f.itemId) === Boolean(f.journalEntryId)) {
+      throw new Error(`就绪文件父对象归属不合法: ${f.id}`);
     }
     const diskPath = resolveSafeStoragePath(storageDir, f.storageKey);
     if (!fs.existsSync(diskPath)) {
@@ -320,6 +337,7 @@ export async function createPortableExport(
     fileManifest.push({
       id: f.id,
       itemId: f.itemId,
+      journalEntryId: f.journalEntryId,
       originalName: f.originalName,
       mediaType: f.mediaType,
       byteSize: f.byteSize,
@@ -330,9 +348,10 @@ export async function createPortableExport(
   }
 
   // Strictly exclude password_hash, sessions, secrets, staged/pending_delete files.
+  // Explicitly includes ALL Journal entries (including sealed future letters) and private photos.
   const payload: PortableBundlePayload = {
     kind: "portable_export",
-    formatVersion: 4,
+    formatVersion: 5,
     schemaVersion: CURRENT_SCHEMA_VERSION,
     exportedAt: new Date().toISOString(),
     includesJournalNotice: true,
@@ -359,6 +378,7 @@ export async function createPortableExport(
       architectureRecords: archRows.length,
       developmentLogs: devLogRows.length,
       milestones: milestoneRows.length,
+      journalEntries: journalRows.length,
       itemLinks: linkRows.length,
       timelineEvents: eventRows.length,
       files: fileManifest.length,
@@ -522,6 +542,18 @@ export async function createPortableExport(
       createdAt: m.createdAt.toISOString(),
       updatedAt: m.updatedAt.toISOString(),
     })),
+    journalEntries: journalRows.map((j) => ({
+      id: j.id,
+      kind: j.kind,
+      localDate: j.localDate,
+      body: j.body,
+      mood: j.mood,
+      musicTitle: j.musicTitle,
+      musicArtist: j.musicArtist,
+      unlockAt: j.unlockAt ? j.unlockAt.toISOString() : null,
+      createdAt: j.createdAt.toISOString(),
+      updatedAt: j.updatedAt.toISOString(),
+    })),
     itemLinks: linkRows.map((l) => ({
       sourceId: l.sourceId,
       targetId: l.targetId,
@@ -561,7 +593,7 @@ export function readAndVerifyPortableExport(
   const encrypted = fs.readFileSync(path.resolve(archivePath));
   const decrypted = decryptEnvelope(encrypted, passphrase);
   const parsed = JSON.parse(decrypted.toString("utf8")) as PortableBundlePayload;
-  if (parsed.kind !== "portable_export" || parsed.formatVersion !== 4) {
+  if (parsed.kind !== "portable_export" || parsed.formatVersion !== 5) {
     throw new Error("不是有效的便携导出包");
   }
   if (
@@ -586,6 +618,7 @@ export function readAndVerifyPortableExport(
     parsed.counts.architectureRecords !== parsed.architectureRecords.length ||
     parsed.counts.developmentLogs !== parsed.developmentLogs.length ||
     parsed.counts.milestones !== parsed.milestones.length ||
+    parsed.counts.journalEntries !== parsed.journalEntries.length ||
     parsed.counts.itemLinks !== parsed.itemLinks.length ||
     parsed.counts.timelineEvents !== parsed.timelineEvents.length ||
     parsed.counts.files !== parsed.files.length

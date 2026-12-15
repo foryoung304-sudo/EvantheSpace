@@ -34,6 +34,7 @@ describe("M1.1 & M1.2 — Migrations, single-owner concurrency, and session life
         "0001_m2_home_timeline",
         "0002_m3_toolbox_learning",
         "0003_m4_research_projects",
+        "0004_m5_journal",
       ]);
       expect(first.skipped).toEqual([]);
 
@@ -44,6 +45,7 @@ describe("M1.1 & M1.2 — Migrations, single-owner concurrency, and session life
         "0001_m2_home_timeline",
         "0002_m3_toolbox_learning",
         "0003_m4_research_projects",
+        "0004_m5_journal",
       ]);
     } finally {
       await handle.close();
