@@ -47,6 +47,9 @@ export interface InitialHomeOverview {
   toolboxFavoriteCount: number;
   learningPathCount: number;
   learningNoteCount: number;
+  researchPaperCount: number;
+  researchExperimentCount: number;
+  projectCount: number;
   openTimelineInitially?: boolean;
 }
 
@@ -432,7 +435,11 @@ export function HomeWorkspace({ initialOverview }: { initialOverview: InitialHom
     return { ok: true };
   }
 
-  async function handleOpenSource(kind: ItemKind, id: string, meta?: { pathId?: string }) {
+  async function handleOpenSource(
+    kind: ItemKind,
+    id: string,
+    meta?: { pathId?: string; projectId?: string },
+  ) {
     if (kind === "learning_paths") {
       setPanel(null);
       router.push(`/learning?tab=paths&pathId=${encodeURIComponent(id)}`);
@@ -452,6 +459,37 @@ export function HomeWorkspace({ initialOverview }: { initialOverview: InitialHom
     if (kind === "notes") {
       setPanel(null);
       router.push(`/learning?tab=notes&noteId=${encodeURIComponent(id)}`);
+      return;
+    }
+    if (kind === "papers") {
+      setPanel(null);
+      router.push(`/research?tab=papers&paperId=${encodeURIComponent(id)}`);
+      return;
+    }
+    if (kind === "research_questions") {
+      setPanel(null);
+      router.push(`/research?tab=questions&questionId=${encodeURIComponent(id)}`);
+      return;
+    }
+    if (kind === "experiments") {
+      setPanel(null);
+      router.push(`/research?tab=experiments&experimentId=${encodeURIComponent(id)}`);
+      return;
+    }
+    if (kind === "dataset_versions" || kind === "model_versions") {
+      setPanel(null);
+      router.push("/research?tab=assets");
+      return;
+    }
+    if (
+      kind === "projects" ||
+      kind === "architecture_records" ||
+      kind === "development_logs" ||
+      kind === "milestones"
+    ) {
+      setPanel(null);
+      const pid = kind === "projects" ? id : meta?.projectId;
+      router.push(pid ? `/projects?projectId=${encodeURIComponent(pid)}` : "/projects");
       return;
     }
     if (kind !== "focus_items" && kind !== "captures") {
@@ -967,12 +1005,7 @@ export function HomeWorkspace({ initialOverview }: { initialOverview: InitialHom
             </div>
           </Link>
 
-          <button
-            type="button"
-            className="mod m-research"
-            aria-label="查看科研规划"
-            onClick={() => setPanel({ kind: "space", space: byKey.research })}
-          >
+          <Link href="/research" className="mod m-research" aria-label="进入科研实验室">
             <div className="top">
               <span className="idx">04</span>
               <span className="zh">科研实验室</span>
@@ -983,8 +1016,11 @@ export function HomeWorkspace({ initialOverview }: { initialOverview: InitialHom
             <h3>Research</h3>
             <p className="desc">{byKey.research.scope}</p>
             <div className="paper" aria-hidden="true">
-              <div className="pt">研究问题 → 文献依据 → 锁定参数与数据版本的实验档案</div>
-              <div className="pm">M4 规划 · 论文 DOI 去重 · 实验运行即锁版本</div>
+              <div className="pt">
+                {initialOverview.researchPaperCount} 篇文献 ·{" "}
+                {initialOverview.researchExperimentCount} 次实验档案
+              </div>
+              <div className="pm">DOI 去重 · 实验运行即锁版本 · 重跑保留原记录</div>
               <div className="bar">
                 <i />
               </div>
@@ -994,14 +1030,9 @@ export function HomeWorkspace({ initialOverview }: { initialOverview: InitialHom
               <span>实验记录</span>
               <span>数据集 · 模型</span>
             </div>
-          </button>
+          </Link>
 
-          <button
-            type="button"
-            className="mod m-projects"
-            aria-label="查看项目规划"
-            onClick={() => setPanel({ kind: "space", space: byKey.projects })}
-          >
+          <Link href="/projects" className="mod m-projects" aria-label="进入项目档案">
             <div className="top">
               <span className="idx">05</span>
               <span className="zh">项目档案</span>
@@ -1013,17 +1044,17 @@ export function HomeWorkspace({ initialOverview }: { initialOverview: InitialHom
             <p className="desc">{byKey.projects.scope}</p>
             <div className="proj" aria-hidden="true">
               <div>
-                <span className="st">ADR</span>
-                <b>架构决策记录</b>
-                <span>约束 · 选择 · 后果</span>
+                <span className="st">ARCH</span>
+                <b>{initialOverview.projectCount} 个项目档案</b>
+                <span>暂停 · 重启 · 历史保留</span>
               </div>
               <div>
-                <span className="st">LOG</span>
-                <b>开发过程日志</b>
+                <span className="st">ADR</span>
+                <b>架构决策与开发日志</b>
                 <span>跨实验双向回溯</span>
               </div>
               <div>
-                <span className="st">M4</span>
+                <span className="st">MS</span>
                 <b>可检查里程碑</b>
                 <span>独立控制完成态</span>
               </div>
@@ -1033,7 +1064,7 @@ export function HomeWorkspace({ initialOverview }: { initialOverview: InitialHom
               <span>开发日志</span>
               <span>里程碑</span>
             </div>
-          </button>
+          </Link>
 
           <button
             type="button"
@@ -1087,7 +1118,10 @@ export function HomeWorkspace({ initialOverview }: { initialOverview: InitialHom
               timeZone={timeZone}
               limit={5}
               onSelectEvent={(ev) => {
-                void handleOpenSource(ev.kind, ev.itemId, { pathId: ev.pathId });
+                void handleOpenSource(ev.kind, ev.itemId, {
+                  pathId: ev.pathId,
+                  projectId: ev.projectId,
+                });
               }}
             />
           </section>
@@ -1139,7 +1173,7 @@ export function HomeWorkspace({ initialOverview }: { initialOverview: InitialHom
           <span>EVANTHE SPACE · PERSONAL OPERATING SYSTEM</span>
           <span className="sp" />
           <span className="m1-tz-label">{timeZone}</span>
-          <span>MILESTONE 3 · 工具箱与学习空间已启用</span>
+          <span>MILESTONE 4 · 科研与项目空间已启用</span>
         </footer>
       </main>
 

@@ -45,26 +45,41 @@ export const MAX_FOCUS = 3;
 
 export function timelineActionLabel(kind: ItemKind, action: TimelineAction): string {
   if (action === "created") {
-    if (kind === "focus_items") return "添加关注";
-    if (kind === "captures") return "快速记录";
-    if (kind === "learning_paths") return "新建路线";
-    if (kind === "learning_logs") return "学习日志";
-    if (kind === "notes") return "知识笔记";
-    return "新建记录";
+    const createLabels: Partial<Record<ItemKind, string>> = {
+      focus_items: "添加关注",
+      captures: "快速记录",
+      learning_paths: "新建路线",
+      learning_logs: "学习日志",
+      notes: "知识笔记",
+      papers: "收录论文",
+      research_questions: "研究问题",
+      dataset_versions: "数据版本",
+      model_versions: "模型版本",
+      experiments: "新建实验",
+      projects: "新建项目",
+      architecture_records: "架构决策",
+      development_logs: "开发日志",
+      milestones: "新里程碑",
+    };
+    return createLabels[kind] ?? "新建记录";
   }
   if (kind === "learning_steps") {
     if (action === "completed") return "完成节点";
     if (action === "reopened") return "重开节点";
+  }
+  if (kind === "milestones") {
+    if (action === "completed") return "达成里程碑";
+    if (action === "reopened") return "重开里程碑";
   }
   const map: Record<Exclude<TimelineAction, "created">, string> = {
     completed: "完成关注",
     reopened: "重新关注",
     archived: "归档速记",
     restored: "恢复速记",
-    running: "运行中",
-    succeeded: "运行成功",
-    failed: "运行失败",
-    cancelled: "已取消",
+    running: "实验运行",
+    succeeded: "实验成功",
+    failed: "实验失败",
+    cancelled: "实验取消",
   };
   return map[action];
 }
@@ -77,6 +92,23 @@ export function timelineActionColor(kind: ItemKind, action: TimelineAction): str
     kind === "notes"
   ) {
     return "var(--learning)";
+  }
+  if (
+    kind === "papers" ||
+    kind === "research_questions" ||
+    kind === "dataset_versions" ||
+    kind === "model_versions" ||
+    kind === "experiments"
+  ) {
+    return "var(--research)";
+  }
+  if (
+    kind === "projects" ||
+    kind === "architecture_records" ||
+    kind === "development_logs" ||
+    kind === "milestones"
+  ) {
+    return "var(--projects)";
   }
   if (action === "completed" || action === "succeeded") return "var(--learning)";
   if (action === "archived" || action === "cancelled") return "var(--muted)";

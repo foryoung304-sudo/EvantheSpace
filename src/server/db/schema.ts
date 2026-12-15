@@ -6,12 +6,14 @@ import {
   date,
   index,
   integer,
+  jsonb,
   pgTable,
   primaryKey,
   smallint,
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 
@@ -277,4 +279,237 @@ export const notes = pgTable(
     index("notes_updated_idx").on(table.updatedAt, table.itemId),
     index("notes_step_idx").on(table.stepId),
   ],
+);
+
+export const RESEARCH_QUESTION_STATES = ["open", "resolved"] as const;
+export type ResearchQuestionState = (typeof RESEARCH_QUESTION_STATES)[number];
+
+export const EXPERIMENT_STATES = ["planned", "running", "succeeded", "failed", "cancelled"] as const;
+export type ExperimentState = (typeof EXPERIMENT_STATES)[number];
+
+export const PROJECT_STATES = ["planned", "active", "paused", "completed"] as const;
+export type ProjectState = (typeof PROJECT_STATES)[number];
+
+export const papers = pgTable(
+  "papers",
+  {
+    itemId: uuid("item_id")
+      .primaryKey()
+      .references(() => items.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    authors: text("authors"),
+    publishedYear: integer("published_year"),
+    doi: text("doi"),
+    normalizedDoi: text("normalized_doi"),
+    notes: text("notes"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    uniqueIndex("papers_normalized_doi_unique")
+      .on(table.normalizedDoi)
+      .where(sql`${table.normalizedDoi} IS NOT NULL`),
+    index("papers_updated_idx").on(table.updatedAt, table.itemId),
+  ],
+);
+
+export const researchQuestions = pgTable(
+  "research_questions",
+  {
+    itemId: uuid("item_id")
+      .primaryKey()
+      .references(() => items.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    description: text("description"),
+    state: text("state").$type<ResearchQuestionState>().notNull().default("open"),
+    conclusion: text("conclusion"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("research_questions_updated_idx").on(table.updatedAt, table.itemId)],
+);
+
+export const datasets = pgTable("datasets", {
+  itemId: uuid("item_id")
+    .primaryKey()
+    .references(() => items.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  description: text("description"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const datasetVersions = pgTable(
+  "dataset_versions",
+  {
+    itemId: uuid("item_id")
+      .primaryKey()
+      .references(() => items.id, { onDelete: "cascade" }),
+    datasetId: uuid("dataset_id")
+      .notNull()
+      .references(() => datasets.itemId, { onDelete: "restrict" }),
+    versionLabel: text("version_label").notNull(),
+    source: text("source"),
+    description: text("description"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    unique("dataset_versions_dataset_label_unique").on(table.datasetId, table.versionLabel),
+    index("dataset_versions_dataset_idx").on(table.datasetId, table.createdAt),
+  ],
+);
+
+export const models = pgTable("models", {
+  itemId: uuid("item_id")
+    .primaryKey()
+    .references(() => items.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  description: text("description"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const modelVersions = pgTable(
+  "model_versions",
+  {
+    itemId: uuid("item_id")
+      .primaryKey()
+      .references(() => items.id, { onDelete: "cascade" }),
+    modelId: uuid("model_id")
+      .notNull()
+      .references(() => models.itemId, { onDelete: "restrict" }),
+    versionLabel: text("version_label").notNull(),
+    source: text("source"),
+    description: text("description"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    unique("model_versions_model_label_unique").on(table.modelId, table.versionLabel),
+    index("model_versions_model_idx").on(table.modelId, table.createdAt),
+  ],
+);
+
+export const experiments = pgTable(
+  "experiments",
+  {
+    itemId: uuid("item_id")
+      .primaryKey()
+      .references(() => items.id, { onDelete: "cascade" }),
+    questionId: uuid("question_id")
+      .notNull()
+      .references(() => researchQuestions.itemId, { onDelete: "restrict" }),
+    title: text("title").notNull(),
+    state: text("state").$type<ExperimentState>().notNull().default("planned"),
+    protocol: text("protocol").notNull(),
+    parameters: jsonb("parameters").$type<Record<string, unknown> | null>(),
+    result: text("result"),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("experiments_question_idx").on(table.questionId, table.createdAt)],
+);
+
+export const experimentDatasets = pgTable(
+  "experiment_datasets",
+  {
+    experimentId: uuid("experiment_id")
+      .notNull()
+      .references(() => experiments.itemId, { onDelete: "cascade" }),
+    datasetVersionId: uuid("dataset_version_id")
+      .notNull()
+      .references(() => datasetVersions.itemId, { onDelete: "restrict" }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.experimentId, table.datasetVersionId] }),
+    index("experiment_datasets_version_idx").on(table.datasetVersionId),
+  ],
+);
+
+export const experimentModels = pgTable(
+  "experiment_models",
+  {
+    experimentId: uuid("experiment_id")
+      .notNull()
+      .references(() => experiments.itemId, { onDelete: "cascade" }),
+    modelVersionId: uuid("model_version_id")
+      .notNull()
+      .references(() => modelVersions.itemId, { onDelete: "restrict" }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.experimentId, table.modelVersionId] }),
+    index("experiment_models_version_idx").on(table.modelVersionId),
+  ],
+);
+
+export const projects = pgTable(
+  "projects",
+  {
+    itemId: uuid("item_id")
+      .primaryKey()
+      .references(() => items.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    summary: text("summary"),
+    state: text("state").$type<ProjectState>().notNull().default("planned"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("projects_updated_idx").on(table.updatedAt, table.itemId)],
+);
+
+export const architectureRecords = pgTable(
+  "architecture_records",
+  {
+    itemId: uuid("item_id")
+      .primaryKey()
+      .references(() => items.id, { onDelete: "cascade" }),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.itemId, { onDelete: "restrict" }),
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("architecture_records_project_idx").on(table.projectId, table.createdAt)],
+);
+
+export const developmentLogs = pgTable(
+  "development_logs",
+  {
+    itemId: uuid("item_id")
+      .primaryKey()
+      .references(() => items.id, { onDelete: "cascade" }),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.itemId, { onDelete: "restrict" }),
+    localDate: date("local_date", { mode: "string" }).notNull(),
+    body: text("body").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("development_logs_project_date_idx").on(table.projectId, table.localDate, table.itemId),
+  ],
+);
+
+export const milestones = pgTable(
+  "milestones",
+  {
+    itemId: uuid("item_id")
+      .primaryKey()
+      .references(() => items.id, { onDelete: "cascade" }),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.itemId, { onDelete: "restrict" }),
+    title: text("title").notNull(),
+    dueDate: date("due_date", { mode: "string" }),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("milestones_project_idx").on(table.projectId, table.createdAt)],
 );

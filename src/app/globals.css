@@ -1185,6 +1185,11 @@ h1 .accent {
 }
 
 .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  white-space: nowrap;
   border: 1px solid var(--line);
   background: var(--panel2);
   border-radius: 999px;
@@ -3545,4 +3550,210 @@ dialog:has(.scene) .icon-btn {
     flex-direction: column;
     align-items: stretch;
   }
+}
+
+/* ---------- Milestone 4: Research & Projects Accents ---------- */
+.learn-item-card.research-card.active,
+.learn-item-card.research-card:hover {
+  border-color: var(--research);
+}
+
+.learn-item-card.project-card.active,
+.learn-item-card.project-card:hover {
+  border-color: var(--projects);
+}
+
+.state-chip {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  white-space: nowrap;
+  border: 1px solid var(--line);
+  background: var(--panel2);
+  color: var(--ink2);
+}
+
+.state-chip.state-open,
+.state-chip.state-running,
+.state-chip.state-active {
+  border-color: color-mix(in srgb, var(--research) 45%, var(--line));
+  color: var(--research);
+}
+
+.state-chip.state-resolved,
+.state-chip.state-succeeded,
+.state-chip.state-completed {
+  border-color: color-mix(in srgb, var(--learning) 45%, var(--line));
+  color: var(--learning);
+}
+
+.state-chip.state-failed {
+  border-color: color-mix(in srgb, var(--projects) 50%, var(--line));
+  color: var(--projects);
+}
+
+.state-chip.state-paused,
+.state-chip.state-cancelled,
+.state-chip.state-planned {
+  color: var(--muted);
+}
+
+.exp-controls {
+  margin-top: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.exp-controls .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.linked-chip.research-chip {
+  border-color: color-mix(in srgb, var(--research) 42%, var(--line));
+  background: color-mix(in srgb, var(--research) 9%, var(--panel2));
+}
+
+.linked-chip button.chip-jump,
+.chip-jump {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 600;
+  color: var(--ink);
+  width: auto;
+  height: auto;
+  border-radius: 0;
+}
+
+.note-body-view.compact {
+  margin-top: 4px;
+  padding: 10px 0 4px;
+  border-top: 0;
+  border-bottom: 0;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+.asset-list {
+  margin-top: 14px;
+  display: grid;
+  gap: 14px;
+}
+
+.asset-block {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 14px 16px;
+  background: var(--panel2);
+}
+
+.asset-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.asset-head .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex: none;
+}
+
+.version-rows {
+  margin-top: 10px;
+  display: grid;
+  gap: 6px;
+}
+
+.version-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: var(--panel);
+  border: 1px solid var(--line2);
+  font-size: 12.5px;
+}
+
+.version-row .excerpt {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lock-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--research);
+  white-space: nowrap;
+}
+
+.check-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.check-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--panel2);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.state-select {
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--panel2);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.compact-date {
+  padding: 8px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--panel2);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.sub-record-card {
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--panel2);
+  display: grid;
+  gap: 6px;
+}
+
+.sub-record-card p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--ink2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }

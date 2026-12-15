@@ -269,7 +269,7 @@ describe("M3.3 — Notes, Home↔Notes backlinks, filtered Timeline, and v3 Back
       // v3 Portable Export & Recovery Backup round-trip
       await createPortableExport(handle.db, srcFilesDir, portableFile, "m3-export-pass");
       const inspected = readAndVerifyPortableExport(portableFile, "m3-export-pass");
-      expect(inspected.formatVersion).toBe(3);
+      expect(inspected.formatVersion).toBe(4);
       expect(inspected.counts.toolFavorites).toBe(1);
       expect(inspected.counts.learningPaths).toBe(1);
       expect(inspected.counts.learningSteps).toBe(1);

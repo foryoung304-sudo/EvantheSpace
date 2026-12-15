@@ -9,6 +9,8 @@ const KIND_SET = new Set<string>(ITEM_KINDS);
 const MODULE_KINDS: Record<string, ItemKind[]> = {
   home: ["focus_items", "captures"],
   learning: ["learning_paths", "learning_steps", "learning_logs", "notes"],
+  research: ["papers", "research_questions", "dataset_versions", "model_versions", "experiments"],
+  projects: ["projects", "architecture_records", "development_logs", "milestones"],
 };
 
 export async function GET(request: Request) {

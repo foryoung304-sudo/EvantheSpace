@@ -4,6 +4,7 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpRight,
+  BookMarked,
   BookOpen,
   Check,
   FileText,
@@ -15,6 +16,7 @@ import {
   Plus,
   Route,
   Trash2,
+  X,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -778,6 +780,11 @@ export function LearningWorkspace({
 
                 <div className="note-body-view">{activeNote.body}</div>
 
+                <NotePaperLinksSection
+                  noteId={activeNote.id}
+                  onUnauthorized={handleUnauthorized}
+                />
+
                 <section className="backlinks-box" aria-label="来自首页的关联">
                   <div className="kicker">
                     <Link2 size={12} aria-hidden="true" /> 来自首页的反向关联（
@@ -914,6 +921,146 @@ export function LearningWorkspace({
             setNotice(msg);
           }}
         />
+      )}
+    </div>
+  );
+}
+
+function NotePaperLinksSection({
+  noteId,
+  onUnauthorized,
+}: {
+  noteId: string;
+  onUnauthorized: () => void;
+}) {
+  const [linked, setLinked] = useState<Array<{ id: string; summary: string }>>([]);
+  const [papers, setPapers] = useState<Array<{ id: string; title: string }>>([]);
+  const [selectedPaperId, setSelectedPaperId] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      const [linksRes, papersRes] = await Promise.all([
+        fetch(`/api/links?itemId=${encodeURIComponent(noteId)}`),
+        fetch("/api/research/papers"),
+      ]);
+      if (linksRes.status === 401 || papersRes.status === 401) {
+        onUnauthorized();
+        return;
+      }
+      if (!active) return;
+      const linksData = (await linksRes.json().catch(() => ({}))) as {
+        outgoing?: Array<{ id: string; kind: string; summary: string }>;
+      };
+      const papersData = (await papersRes.json().catch(() => ({}))) as {
+        papers?: Array<{ id: string; title: string }>;
+      };
+      setLinked((linksData.outgoing ?? []).filter((l) => l.kind === "papers"));
+      setPapers(papersData.papers ?? []);
+    }
+    void load();
+    return () => {
+      active = false;
+    };
+  }, [noteId, onUnauthorized]);
+
+  if (papers.length === 0 && linked.length === 0) return null;
+
+  const linkable = papers.filter((p) => !linked.some((l) => l.id === p.id));
+
+  async function addPaperLink() {
+    if (!selectedPaperId || busy) return;
+    setBusy(true);
+    try {
+      const res = await fetch("/api/links", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sourceId: noteId, targetId: selectedPaperId }),
+      });
+      if (res.status === 401) {
+        onUnauthorized();
+        return;
+      }
+      const d = (await res.json().catch(() => ({}))) as {
+        outgoing?: Array<{ id: string; kind: string; summary: string }>;
+      };
+      if (res.ok && d.outgoing) {
+        setLinked(d.outgoing.filter((l) => l.kind === "papers"));
+        setSelectedPaperId("");
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function removePaperLink(paperId: string) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const res = await fetch(
+        `/api/links?sourceId=${encodeURIComponent(noteId)}&targetId=${encodeURIComponent(paperId)}`,
+        { method: "DELETE" },
+      );
+      const d = (await res.json().catch(() => ({}))) as {
+        outgoing?: Array<{ id: string; kind: string; summary: string }>;
+      };
+      if (res.ok && d.outgoing) {
+        setLinked(d.outgoing.filter((l) => l.kind === "papers"));
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="link-picker-box">
+      <div className="kicker">
+        <BookMarked size={12} aria-hidden="true" /> 引用论文（{linked.length}）
+      </div>
+      {linked.length > 0 && (
+        <div className="linked-chips">
+          {linked.map((p) => (
+            <span key={p.id} className="linked-chip research-chip">
+              <Link href={`/research?tab=papers&paperId=${encodeURIComponent(p.id)}`}>
+                {p.summary}
+                <ArrowUpRight size={12} />
+              </Link>
+              <button
+                type="button"
+                aria-label={`解除引用论文 ${p.summary}`}
+                disabled={busy}
+                onClick={() => void removePaperLink(p.id)}
+              >
+                <X size={12} />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+      {linkable.length > 0 && (
+        <div className="link-picker-row">
+          <select
+            aria-label="选择要引用的论文"
+            value={selectedPaperId}
+            onChange={(e) => setSelectedPaperId(e.target.value)}
+          >
+            <option value="">选择论文引用到此笔记…</option>
+            {linkable.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.title}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            className="btn"
+            disabled={!selectedPaperId || busy}
+            onClick={() => void addPaperLink()}
+          >
+            引用论文
+          </button>
+        </div>
       )}
     </div>
   );

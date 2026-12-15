@@ -33,6 +33,7 @@ export interface TimelineEventDto {
   completed?: boolean;
   archived?: boolean;
   pathId?: string;
+  projectId?: string;
 }
 
 export interface HydratedLinkTarget {
@@ -44,7 +45,16 @@ export interface HydratedLinkTarget {
 
 export interface HomeSearchMatch {
   id: string;
-  kind: "focus_items" | "captures" | "learning_paths" | "learning_logs" | "notes";
+  kind:
+    | "focus_items"
+    | "captures"
+    | "learning_paths"
+    | "learning_logs"
+    | "notes"
+    | "papers"
+    | "research_questions"
+    | "experiments"
+    | "projects";
   text: string;
   localDate: string;
   completed?: boolean;

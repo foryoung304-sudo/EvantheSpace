@@ -4,7 +4,15 @@ import { eq } from "drizzle-orm";
 import type { AppDatabase, DatabaseHandle } from "../db";
 import { applyMigrations, CURRENT_SCHEMA_VERSION } from "../db/migrate";
 import {
+  architectureRecords,
   captures,
+  datasets,
+  datasetVersions,
+  developmentLogs,
+  type ExperimentState,
+  experimentDatasets,
+  experimentModels,
+  experiments,
   files,
   focusItems,
   type ItemKind,
@@ -13,8 +21,16 @@ import {
   learningLogs,
   learningPaths,
   learningSteps,
+  milestones,
+  models,
+  modelVersions,
   notes,
   owners,
+  type ProjectState,
+  papers,
+  projects,
+  type ResearchQuestionState,
+  researchQuestions,
   sessions,
   type TimelineAction,
   timelineEvents,
@@ -25,7 +41,7 @@ import { decryptEnvelope, encryptEnvelope } from "./crypto";
 
 export interface RecoveryBackupPayload {
   kind: "recovery_backup";
-  formatVersion: 3;
+  formatVersion: 4;
   schemaVersion: string;
   createdAt: string;
   counts: {
@@ -38,6 +54,19 @@ export interface RecoveryBackupPayload {
     learningSteps: number;
     learningLogs: number;
     notes: number;
+    papers: number;
+    researchQuestions: number;
+    datasets: number;
+    datasetVersions: number;
+    models: number;
+    modelVersions: number;
+    experiments: number;
+    experimentDatasets: number;
+    experimentModels: number;
+    projects: number;
+    architectureRecords: number;
+    developmentLogs: number;
+    milestones: number;
     itemLinks: number;
     timelineEvents: number;
     files: number;
@@ -99,6 +128,106 @@ export interface RecoveryBackupPayload {
     createdAt: string;
     updatedAt: string;
   }>;
+  papers: Array<{
+    itemId: string;
+    title: string;
+    authors: string | null;
+    publishedYear: number | null;
+    doi: string | null;
+    normalizedDoi: string | null;
+    notes: string | null;
+    createdAt: string;
+    updatedAt: string;
+  }>;
+  researchQuestions: Array<{
+    itemId: string;
+    title: string;
+    description: string | null;
+    state: ResearchQuestionState;
+    conclusion: string | null;
+    createdAt: string;
+    updatedAt: string;
+  }>;
+  datasets: Array<{
+    itemId: string;
+    name: string;
+    description: string | null;
+    createdAt: string;
+    updatedAt: string;
+  }>;
+  datasetVersions: Array<{
+    itemId: string;
+    datasetId: string;
+    versionLabel: string;
+    source: string | null;
+    description: string | null;
+    createdAt: string;
+    updatedAt: string;
+  }>;
+  models: Array<{
+    itemId: string;
+    name: string;
+    description: string | null;
+    createdAt: string;
+    updatedAt: string;
+  }>;
+  modelVersions: Array<{
+    itemId: string;
+    modelId: string;
+    versionLabel: string;
+    source: string | null;
+    description: string | null;
+    createdAt: string;
+    updatedAt: string;
+  }>;
+  experiments: Array<{
+    itemId: string;
+    questionId: string;
+    title: string;
+    state: ExperimentState;
+    protocol: string;
+    parameters: Record<string, unknown> | null;
+    result: string | null;
+    startedAt: string | null;
+    endedAt: string | null;
+    createdAt: string;
+    updatedAt: string;
+  }>;
+  experimentDatasets: Array<{ experimentId: string; datasetVersionId: string }>;
+  experimentModels: Array<{ experimentId: string; modelVersionId: string }>;
+  projects: Array<{
+    itemId: string;
+    title: string;
+    summary: string | null;
+    state: ProjectState;
+    createdAt: string;
+    updatedAt: string;
+  }>;
+  architectureRecords: Array<{
+    itemId: string;
+    projectId: string;
+    title: string;
+    body: string;
+    createdAt: string;
+    updatedAt: string;
+  }>;
+  developmentLogs: Array<{
+    itemId: string;
+    projectId: string;
+    localDate: string;
+    body: string;
+    createdAt: string;
+    updatedAt: string;
+  }>;
+  milestones: Array<{
+    itemId: string;
+    projectId: string;
+    title: string;
+    dueDate: string | null;
+    completedAt: string | null;
+    createdAt: string;
+    updatedAt: string;
+  }>;
   itemLinks: Array<{ sourceId: string; targetId: string; createdAt: string }>;
   timelineEvents: Array<{
     id: string;
@@ -141,6 +270,19 @@ export async function createRecoveryBackup(
     stepRows,
     logRows,
     noteRows,
+    paperRows,
+    questionRows,
+    datasetRows,
+    datasetVerRows,
+    modelRows,
+    modelVerRows,
+    experimentRows,
+    expDatasetRows,
+    expModelRows,
+    projectRows,
+    archRows,
+    devLogRows,
+    milestoneRows,
     linkRows,
     eventRows,
     readyFileRows,
@@ -153,6 +295,19 @@ export async function createRecoveryBackup(
     db.select().from(learningSteps),
     db.select().from(learningLogs),
     db.select().from(notes),
+    db.select().from(papers),
+    db.select().from(researchQuestions),
+    db.select().from(datasets),
+    db.select().from(datasetVersions),
+    db.select().from(models),
+    db.select().from(modelVersions),
+    db.select().from(experiments),
+    db.select().from(experimentDatasets),
+    db.select().from(experimentModels),
+    db.select().from(projects),
+    db.select().from(architectureRecords),
+    db.select().from(developmentLogs),
+    db.select().from(milestones),
     db.select().from(itemLinks),
     db.select().from(timelineEvents),
     db.select().from(files).where(eq(files.state, "ready")),
@@ -191,7 +346,7 @@ export async function createRecoveryBackup(
   const owner = ownerRows[0];
   const payload: RecoveryBackupPayload = {
     kind: "recovery_backup",
-    formatVersion: 3,
+    formatVersion: 4,
     schemaVersion: CURRENT_SCHEMA_VERSION,
     createdAt: new Date().toISOString(),
     counts: {
@@ -204,6 +359,19 @@ export async function createRecoveryBackup(
       learningSteps: stepRows.length,
       learningLogs: logRows.length,
       notes: noteRows.length,
+      papers: paperRows.length,
+      researchQuestions: questionRows.length,
+      datasets: datasetRows.length,
+      datasetVersions: datasetVerRows.length,
+      models: modelRows.length,
+      modelVersions: modelVerRows.length,
+      experiments: experimentRows.length,
+      experimentDatasets: expDatasetRows.length,
+      experimentModels: expModelRows.length,
+      projects: projectRows.length,
+      architectureRecords: archRows.length,
+      developmentLogs: devLogRows.length,
+      milestones: milestoneRows.length,
       itemLinks: linkRows.length,
       timelineEvents: eventRows.length,
       files: fileEntries.length,
@@ -215,11 +383,7 @@ export async function createRecoveryBackup(
       createdAt: owner.createdAt.toISOString(),
       updatedAt: owner.updatedAt.toISOString(),
     },
-    items: itemRows.map((i) => ({
-      id: i.id,
-      kind: i.kind,
-      createdAt: i.createdAt.toISOString(),
-    })),
+    items: itemRows.map((i) => ({ id: i.id, kind: i.kind, createdAt: i.createdAt.toISOString() })),
     focusItems: focusRows.map((f) => ({
       itemId: f.itemId,
       localDate: f.localDate,
@@ -272,6 +436,112 @@ export async function createRecoveryBackup(
       createdAt: n.createdAt.toISOString(),
       updatedAt: n.updatedAt.toISOString(),
     })),
+    papers: paperRows.map((p) => ({
+      itemId: p.itemId,
+      title: p.title,
+      authors: p.authors,
+      publishedYear: p.publishedYear,
+      doi: p.doi,
+      normalizedDoi: p.normalizedDoi,
+      notes: p.notes,
+      createdAt: p.createdAt.toISOString(),
+      updatedAt: p.updatedAt.toISOString(),
+    })),
+    researchQuestions: questionRows.map((q) => ({
+      itemId: q.itemId,
+      title: q.title,
+      description: q.description,
+      state: q.state,
+      conclusion: q.conclusion,
+      createdAt: q.createdAt.toISOString(),
+      updatedAt: q.updatedAt.toISOString(),
+    })),
+    datasets: datasetRows.map((d) => ({
+      itemId: d.itemId,
+      name: d.name,
+      description: d.description,
+      createdAt: d.createdAt.toISOString(),
+      updatedAt: d.updatedAt.toISOString(),
+    })),
+    datasetVersions: datasetVerRows.map((dv) => ({
+      itemId: dv.itemId,
+      datasetId: dv.datasetId,
+      versionLabel: dv.versionLabel,
+      source: dv.source,
+      description: dv.description,
+      createdAt: dv.createdAt.toISOString(),
+      updatedAt: dv.updatedAt.toISOString(),
+    })),
+    models: modelRows.map((m) => ({
+      itemId: m.itemId,
+      name: m.name,
+      description: m.description,
+      createdAt: m.createdAt.toISOString(),
+      updatedAt: m.updatedAt.toISOString(),
+    })),
+    modelVersions: modelVerRows.map((mv) => ({
+      itemId: mv.itemId,
+      modelId: mv.modelId,
+      versionLabel: mv.versionLabel,
+      source: mv.source,
+      description: mv.description,
+      createdAt: mv.createdAt.toISOString(),
+      updatedAt: mv.updatedAt.toISOString(),
+    })),
+    experiments: experimentRows.map((ex) => ({
+      itemId: ex.itemId,
+      questionId: ex.questionId,
+      title: ex.title,
+      state: ex.state,
+      protocol: ex.protocol,
+      parameters: ex.parameters,
+      result: ex.result,
+      startedAt: ex.startedAt ? ex.startedAt.toISOString() : null,
+      endedAt: ex.endedAt ? ex.endedAt.toISOString() : null,
+      createdAt: ex.createdAt.toISOString(),
+      updatedAt: ex.updatedAt.toISOString(),
+    })),
+    experimentDatasets: expDatasetRows.map((ed) => ({
+      experimentId: ed.experimentId,
+      datasetVersionId: ed.datasetVersionId,
+    })),
+    experimentModels: expModelRows.map((em) => ({
+      experimentId: em.experimentId,
+      modelVersionId: em.modelVersionId,
+    })),
+    projects: projectRows.map((p) => ({
+      itemId: p.itemId,
+      title: p.title,
+      summary: p.summary,
+      state: p.state,
+      createdAt: p.createdAt.toISOString(),
+      updatedAt: p.updatedAt.toISOString(),
+    })),
+    architectureRecords: archRows.map((a) => ({
+      itemId: a.itemId,
+      projectId: a.projectId,
+      title: a.title,
+      body: a.body,
+      createdAt: a.createdAt.toISOString(),
+      updatedAt: a.updatedAt.toISOString(),
+    })),
+    developmentLogs: devLogRows.map((dl) => ({
+      itemId: dl.itemId,
+      projectId: dl.projectId,
+      localDate: dl.localDate,
+      body: dl.body,
+      createdAt: dl.createdAt.toISOString(),
+      updatedAt: dl.updatedAt.toISOString(),
+    })),
+    milestones: milestoneRows.map((m) => ({
+      itemId: m.itemId,
+      projectId: m.projectId,
+      title: m.title,
+      dueDate: m.dueDate,
+      completedAt: m.completedAt ? m.completedAt.toISOString() : null,
+      createdAt: m.createdAt.toISOString(),
+      updatedAt: m.updatedAt.toISOString(),
+    })),
     itemLinks: linkRows.map((l) => ({
       sourceId: l.sourceId,
       targetId: l.targetId,
@@ -312,7 +582,7 @@ export async function restoreRecoveryBackup(
   const decrypted = decryptEnvelope(encrypted, passphrase);
   const payload = JSON.parse(decrypted.toString("utf8")) as RecoveryBackupPayload;
 
-  if (payload.kind !== "recovery_backup" || payload.formatVersion !== 3) {
+  if (payload.kind !== "recovery_backup" || payload.formatVersion !== 4) {
     throw new Error("无效的恢复备份格式");
   }
   if (payload.schemaVersion !== CURRENT_SCHEMA_VERSION) {
@@ -330,6 +600,19 @@ export async function restoreRecoveryBackup(
     payload.counts.learningSteps !== payload.learningSteps.length ||
     payload.counts.learningLogs !== payload.learningLogs.length ||
     payload.counts.notes !== payload.notes.length ||
+    payload.counts.papers !== payload.papers.length ||
+    payload.counts.researchQuestions !== payload.researchQuestions.length ||
+    payload.counts.datasets !== payload.datasets.length ||
+    payload.counts.datasetVersions !== payload.datasetVersions.length ||
+    payload.counts.models !== payload.models.length ||
+    payload.counts.modelVersions !== payload.modelVersions.length ||
+    payload.counts.experiments !== payload.experiments.length ||
+    payload.counts.experimentDatasets !== payload.experimentDatasets.length ||
+    payload.counts.experimentModels !== payload.experimentModels.length ||
+    payload.counts.projects !== payload.projects.length ||
+    payload.counts.architectureRecords !== payload.architectureRecords.length ||
+    payload.counts.developmentLogs !== payload.developmentLogs.length ||
+    payload.counts.milestones !== payload.milestones.length ||
     payload.counts.itemLinks !== payload.itemLinks.length ||
     payload.counts.timelineEvents !== payload.timelineEvents.length ||
     payload.counts.files !== payload.files.length
@@ -375,6 +658,19 @@ export async function restoreRecoveryBackup(
       await tx.delete(sessions);
       await tx.delete(timelineEvents);
       await tx.delete(itemLinks);
+      await tx.delete(milestones);
+      await tx.delete(developmentLogs);
+      await tx.delete(architectureRecords);
+      await tx.delete(projects);
+      await tx.delete(experimentModels);
+      await tx.delete(experimentDatasets);
+      await tx.delete(experiments);
+      await tx.delete(modelVersions);
+      await tx.delete(models);
+      await tx.delete(datasetVersions);
+      await tx.delete(datasets);
+      await tx.delete(researchQuestions);
+      await tx.delete(papers);
       await tx.delete(notes);
       await tx.delete(learningLogs);
       await tx.delete(learningSteps);
@@ -475,6 +771,151 @@ export async function restoreRecoveryBackup(
         });
       }
 
+      for (const p of payload.papers) {
+        await tx.insert(papers).values({
+          itemId: p.itemId,
+          title: p.title,
+          authors: p.authors,
+          publishedYear: p.publishedYear,
+          doi: p.doi,
+          normalizedDoi: p.normalizedDoi,
+          notes: p.notes,
+          createdAt: new Date(p.createdAt),
+          updatedAt: new Date(p.updatedAt),
+        });
+      }
+
+      for (const q of payload.researchQuestions) {
+        await tx.insert(researchQuestions).values({
+          itemId: q.itemId,
+          title: q.title,
+          description: q.description,
+          state: q.state,
+          conclusion: q.conclusion,
+          createdAt: new Date(q.createdAt),
+          updatedAt: new Date(q.updatedAt),
+        });
+      }
+
+      for (const d of payload.datasets) {
+        await tx.insert(datasets).values({
+          itemId: d.itemId,
+          name: d.name,
+          description: d.description,
+          createdAt: new Date(d.createdAt),
+          updatedAt: new Date(d.updatedAt),
+        });
+      }
+
+      for (const dv of payload.datasetVersions) {
+        await tx.insert(datasetVersions).values({
+          itemId: dv.itemId,
+          datasetId: dv.datasetId,
+          versionLabel: dv.versionLabel,
+          source: dv.source,
+          description: dv.description,
+          createdAt: new Date(dv.createdAt),
+          updatedAt: new Date(dv.updatedAt),
+        });
+      }
+
+      for (const m of payload.models) {
+        await tx.insert(models).values({
+          itemId: m.itemId,
+          name: m.name,
+          description: m.description,
+          createdAt: new Date(m.createdAt),
+          updatedAt: new Date(m.updatedAt),
+        });
+      }
+
+      for (const mv of payload.modelVersions) {
+        await tx.insert(modelVersions).values({
+          itemId: mv.itemId,
+          modelId: mv.modelId,
+          versionLabel: mv.versionLabel,
+          source: mv.source,
+          description: mv.description,
+          createdAt: new Date(mv.createdAt),
+          updatedAt: new Date(mv.updatedAt),
+        });
+      }
+
+      for (const ex of payload.experiments) {
+        await tx.insert(experiments).values({
+          itemId: ex.itemId,
+          questionId: ex.questionId,
+          title: ex.title,
+          state: ex.state,
+          protocol: ex.protocol,
+          parameters: ex.parameters,
+          result: ex.result,
+          startedAt: ex.startedAt ? new Date(ex.startedAt) : null,
+          endedAt: ex.endedAt ? new Date(ex.endedAt) : null,
+          createdAt: new Date(ex.createdAt),
+          updatedAt: new Date(ex.updatedAt),
+        });
+      }
+
+      for (const ed of payload.experimentDatasets) {
+        await tx.insert(experimentDatasets).values({
+          experimentId: ed.experimentId,
+          datasetVersionId: ed.datasetVersionId,
+        });
+      }
+
+      for (const em of payload.experimentModels) {
+        await tx.insert(experimentModels).values({
+          experimentId: em.experimentId,
+          modelVersionId: em.modelVersionId,
+        });
+      }
+
+      for (const p of payload.projects) {
+        await tx.insert(projects).values({
+          itemId: p.itemId,
+          title: p.title,
+          summary: p.summary,
+          state: p.state,
+          createdAt: new Date(p.createdAt),
+          updatedAt: new Date(p.updatedAt),
+        });
+      }
+
+      for (const a of payload.architectureRecords) {
+        await tx.insert(architectureRecords).values({
+          itemId: a.itemId,
+          projectId: a.projectId,
+          title: a.title,
+          body: a.body,
+          createdAt: new Date(a.createdAt),
+          updatedAt: new Date(a.updatedAt),
+        });
+      }
+
+      for (const dl of payload.developmentLogs) {
+        await tx.insert(developmentLogs).values({
+          itemId: dl.itemId,
+          projectId: dl.projectId,
+          localDate: dl.localDate,
+          body: dl.body,
+          createdAt: new Date(dl.createdAt),
+          updatedAt: new Date(dl.updatedAt),
+        });
+      }
+
+      for (const m of payload.milestones) {
+        await tx.insert(milestones).values({
+          itemId: m.itemId,
+          projectId: m.projectId,
+          title: m.title,
+          dueDate: m.dueDate,
+          completedAt: m.completedAt ? new Date(m.completedAt) : null,
+          createdAt: new Date(m.createdAt),
+          updatedAt: new Date(m.updatedAt),
+        });
+      }
+
       for (const l of payload.itemLinks) {
         await tx.insert(itemLinks).values({
           sourceId: l.sourceId,
@@ -519,6 +960,19 @@ export async function restoreRecoveryBackup(
       restoredSteps,
       restoredLogs,
       restoredNotes,
+      restoredPapers,
+      restoredQuestions,
+      restoredDatasets,
+      restoredDatasetVers,
+      restoredModels,
+      restoredModelVers,
+      restoredExperiments,
+      restoredExpDatasets,
+      restoredExpModels,
+      restoredProjects,
+      restoredArch,
+      restoredDevLogs,
+      restoredMilestones,
       restoredLinks,
       restoredEvents,
       restoredFiles,
@@ -533,6 +987,19 @@ export async function restoreRecoveryBackup(
       targetHandle.db.select().from(learningSteps),
       targetHandle.db.select().from(learningLogs),
       targetHandle.db.select().from(notes),
+      targetHandle.db.select().from(papers),
+      targetHandle.db.select().from(researchQuestions),
+      targetHandle.db.select().from(datasets),
+      targetHandle.db.select().from(datasetVersions),
+      targetHandle.db.select().from(models),
+      targetHandle.db.select().from(modelVersions),
+      targetHandle.db.select().from(experiments),
+      targetHandle.db.select().from(experimentDatasets),
+      targetHandle.db.select().from(experimentModels),
+      targetHandle.db.select().from(projects),
+      targetHandle.db.select().from(architectureRecords),
+      targetHandle.db.select().from(developmentLogs),
+      targetHandle.db.select().from(milestones),
       targetHandle.db.select().from(itemLinks),
       targetHandle.db.select().from(timelineEvents),
       targetHandle.db.select().from(files),
@@ -549,6 +1016,19 @@ export async function restoreRecoveryBackup(
       restoredSteps.length !== payload.learningSteps.length ||
       restoredLogs.length !== payload.learningLogs.length ||
       restoredNotes.length !== payload.notes.length ||
+      restoredPapers.length !== payload.papers.length ||
+      restoredQuestions.length !== payload.researchQuestions.length ||
+      restoredDatasets.length !== payload.datasets.length ||
+      restoredDatasetVers.length !== payload.datasetVersions.length ||
+      restoredModels.length !== payload.models.length ||
+      restoredModelVers.length !== payload.modelVersions.length ||
+      restoredExperiments.length !== payload.experiments.length ||
+      restoredExpDatasets.length !== payload.experimentDatasets.length ||
+      restoredExpModels.length !== payload.experimentModels.length ||
+      restoredProjects.length !== payload.projects.length ||
+      restoredArch.length !== payload.architectureRecords.length ||
+      restoredDevLogs.length !== payload.developmentLogs.length ||
+      restoredMilestones.length !== payload.milestones.length ||
       restoredLinks.length !== payload.itemLinks.length ||
       restoredEvents.length !== payload.timelineEvents.length ||
       restoredFiles.length !== payload.files.length

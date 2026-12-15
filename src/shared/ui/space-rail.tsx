@@ -35,20 +35,6 @@ export function BrandMark({ size = 26 }: { size?: number }) {
   );
 }
 
-const plannedIcons = {
-  research: FlaskConical,
-  projects: FolderClosed,
-  journal: Notebook,
-} as const;
-
-const spaceVars = {
-  tools: "var(--toolbox)",
-  learn: "var(--learning)",
-  research: "var(--research)",
-  projects: "var(--projects)",
-  journal: "var(--journal)",
-} as const;
-
 export function SpaceRail({
   active,
   dark,
@@ -56,13 +42,13 @@ export function SpaceRail({
   onOpenSpace,
   onOpenTimeline,
 }: {
-  active: "home" | "toolbox" | "learning";
+  active: "home" | "toolbox" | "learning" | "research" | "projects";
   dark: boolean;
   onToggleDark: () => void;
   onOpenSpace: (space: Space) => void;
   onOpenTimeline?: () => void;
 }) {
-  const planned = spaces.filter((s) => s.key === "research" || s.key === "projects" || s.key === "journal");
+  const journalSpace = spaces.find((s) => s.key === "journal");
 
   return (
     <aside className="rail">
@@ -84,7 +70,7 @@ export function SpaceRail({
 
         <Link
           href="/toolbox"
-          style={{ "--c": spaceVars.tools } as React.CSSProperties}
+          style={{ "--c": "var(--toolbox)" } as React.CSSProperties}
           aria-current={active === "toolbox" ? "page" : undefined}
           title="工具箱"
           aria-label="工具箱"
@@ -96,7 +82,7 @@ export function SpaceRail({
 
         <Link
           href="/learning"
-          style={{ "--c": spaceVars.learn } as React.CSSProperties}
+          style={{ "--c": "var(--learning)" } as React.CSSProperties}
           aria-current={active === "learning" ? "page" : undefined}
           title="学习"
           aria-label="学习"
@@ -106,23 +92,43 @@ export function SpaceRail({
           <i />
         </Link>
 
-        {planned.map((space) => {
-          const Icon = plannedIcons[space.key as keyof typeof plannedIcons];
-          return (
-            <button
-              key={space.key}
-              type="button"
-              style={{ "--c": spaceVars[space.key] } as React.CSSProperties}
-              onClick={() => onOpenSpace(space)}
-              aria-label={space.name}
-              title={space.name}
-            >
-              <Icon />
-              <span>{space.name}</span>
-              <i />
-            </button>
-          );
-        })}
+        <Link
+          href="/research"
+          style={{ "--c": "var(--research)" } as React.CSSProperties}
+          aria-current={active === "research" ? "page" : undefined}
+          title="科研"
+          aria-label="科研"
+        >
+          <FlaskConical />
+          <span>科研</span>
+          <i />
+        </Link>
+
+        <Link
+          href="/projects"
+          style={{ "--c": "var(--projects)" } as React.CSSProperties}
+          aria-current={active === "projects" ? "page" : undefined}
+          title="项目"
+          aria-label="项目"
+        >
+          <FolderClosed />
+          <span>项目</span>
+          <i />
+        </Link>
+
+        {journalSpace && (
+          <button
+            type="button"
+            style={{ "--c": "var(--journal)" } as React.CSSProperties}
+            onClick={() => onOpenSpace(journalSpace)}
+            aria-label={journalSpace.name}
+            title={journalSpace.name}
+          >
+            <Notebook />
+            <span>{journalSpace.name}</span>
+            <i />
+          </button>
+        )}
 
         {onOpenTimeline ? (
           <button
@@ -137,12 +143,7 @@ export function SpaceRail({
             <i />
           </button>
         ) : (
-          <Link
-            href="/?open=timeline"
-            className="timeline-btn"
-            aria-label="时间线"
-            title="时间线"
-          >
+          <Link href="/?open=timeline" className="timeline-btn" aria-label="时间线" title="时间线">
             <History />
             <span>时间线</span>
             <i />
@@ -160,7 +161,7 @@ export function SpaceRail({
         {dark ? <Sun size={18} /> : <Moon size={18} />}
       </button>
       <div className="ver" aria-hidden="true">
-        EVANTHE SPACE · M3
+        EVANTHE SPACE · M4
       </div>
     </aside>
   );

@@ -8,7 +8,12 @@ export default defineConfig({
     },
   },
   test: {
-    include: ["tests/m1/**/*.test.ts", "tests/m2/**/*.test.ts", "tests/m3/**/*.test.ts"],
+    include: [
+      "tests/m1/**/*.test.ts",
+      "tests/m2/**/*.test.ts",
+      "tests/m3/**/*.test.ts",
+      "tests/m4/**/*.test.ts",
+    ],
     environment: "node",
     testTimeout: 30_000,
   },

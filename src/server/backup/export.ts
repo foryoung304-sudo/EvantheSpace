@@ -4,7 +4,14 @@ import { eq } from "drizzle-orm";
 import type { AppDatabase } from "../db";
 import { CURRENT_SCHEMA_VERSION } from "../db/migrate";
 import {
+  architectureRecords,
   captures,
+  datasets,
+  datasetVersions,
+  developmentLogs,
+  experimentDatasets,
+  experimentModels,
+  experiments,
   files,
   focusItems,
   itemLinks,
@@ -12,8 +19,14 @@ import {
   learningLogs,
   learningPaths,
   learningSteps,
+  milestones,
+  models,
+  modelVersions,
   notes,
   owners,
+  papers,
+  projects,
+  researchQuestions,
   timelineEvents,
   toolFavorites,
 } from "../db/schema";
@@ -32,7 +45,7 @@ export interface PortableFileManifestEntry {
 
 export interface PortableBundlePayload {
   kind: "portable_export";
-  formatVersion: 3;
+  formatVersion: 4;
   schemaVersion: string;
   exportedAt: string;
   includesJournalNotice: true;
@@ -48,6 +61,19 @@ export interface PortableBundlePayload {
     learningSteps: number;
     learningLogs: number;
     notes: number;
+    papers: number;
+    researchQuestions: number;
+    datasets: number;
+    datasetVersions: number;
+    models: number;
+    modelVersions: number;
+    experiments: number;
+    experimentDatasets: number;
+    experimentModels: number;
+    projects: number;
+    architectureRecords: number;
+    developmentLogs: number;
+    milestones: number;
     itemLinks: number;
     timelineEvents: number;
     files: number;
@@ -102,6 +128,106 @@ export interface PortableBundlePayload {
     createdAt: string;
     updatedAt: string;
   }>;
+  papers: Array<{
+    itemId: string;
+    title: string;
+    authors: string | null;
+    publishedYear: number | null;
+    doi: string | null;
+    normalizedDoi: string | null;
+    notes: string | null;
+    createdAt: string;
+    updatedAt: string;
+  }>;
+  researchQuestions: Array<{
+    itemId: string;
+    title: string;
+    description: string | null;
+    state: string;
+    conclusion: string | null;
+    createdAt: string;
+    updatedAt: string;
+  }>;
+  datasets: Array<{
+    itemId: string;
+    name: string;
+    description: string | null;
+    createdAt: string;
+    updatedAt: string;
+  }>;
+  datasetVersions: Array<{
+    itemId: string;
+    datasetId: string;
+    versionLabel: string;
+    source: string | null;
+    description: string | null;
+    createdAt: string;
+    updatedAt: string;
+  }>;
+  models: Array<{
+    itemId: string;
+    name: string;
+    description: string | null;
+    createdAt: string;
+    updatedAt: string;
+  }>;
+  modelVersions: Array<{
+    itemId: string;
+    modelId: string;
+    versionLabel: string;
+    source: string | null;
+    description: string | null;
+    createdAt: string;
+    updatedAt: string;
+  }>;
+  experiments: Array<{
+    itemId: string;
+    questionId: string;
+    title: string;
+    state: string;
+    protocol: string;
+    parameters: Record<string, unknown> | null;
+    result: string | null;
+    startedAt: string | null;
+    endedAt: string | null;
+    createdAt: string;
+    updatedAt: string;
+  }>;
+  experimentDatasets: Array<{ experimentId: string; datasetVersionId: string }>;
+  experimentModels: Array<{ experimentId: string; modelVersionId: string }>;
+  projects: Array<{
+    itemId: string;
+    title: string;
+    summary: string | null;
+    state: string;
+    createdAt: string;
+    updatedAt: string;
+  }>;
+  architectureRecords: Array<{
+    itemId: string;
+    projectId: string;
+    title: string;
+    body: string;
+    createdAt: string;
+    updatedAt: string;
+  }>;
+  developmentLogs: Array<{
+    itemId: string;
+    projectId: string;
+    localDate: string;
+    body: string;
+    createdAt: string;
+    updatedAt: string;
+  }>;
+  milestones: Array<{
+    itemId: string;
+    projectId: string;
+    title: string;
+    dueDate: string | null;
+    completedAt: string | null;
+    createdAt: string;
+    updatedAt: string;
+  }>;
   itemLinks: Array<{ sourceId: string; targetId: string; createdAt: string }>;
   timelineEvents: Array<{ id: string; itemId: string; action: string; occurredAt: string }>;
   files: PortableFileManifestEntry[];
@@ -132,6 +258,19 @@ export async function createPortableExport(
     stepRows,
     logRows,
     noteRows,
+    paperRows,
+    questionRows,
+    datasetRows,
+    datasetVerRows,
+    modelRows,
+    modelVerRows,
+    experimentRows,
+    expDatasetRows,
+    expModelRows,
+    projectRows,
+    archRows,
+    devLogRows,
+    milestoneRows,
     linkRows,
     eventRows,
     readyFileRows,
@@ -144,6 +283,19 @@ export async function createPortableExport(
     db.select().from(learningSteps),
     db.select().from(learningLogs),
     db.select().from(notes),
+    db.select().from(papers),
+    db.select().from(researchQuestions),
+    db.select().from(datasets),
+    db.select().from(datasetVersions),
+    db.select().from(models),
+    db.select().from(modelVersions),
+    db.select().from(experiments),
+    db.select().from(experimentDatasets),
+    db.select().from(experimentModels),
+    db.select().from(projects),
+    db.select().from(architectureRecords),
+    db.select().from(developmentLogs),
+    db.select().from(milestones),
     db.select().from(itemLinks),
     db.select().from(timelineEvents),
     db.select().from(files).where(eq(files.state, "ready")),
@@ -180,7 +332,7 @@ export async function createPortableExport(
   // Strictly exclude password_hash, sessions, secrets, staged/pending_delete files.
   const payload: PortableBundlePayload = {
     kind: "portable_export",
-    formatVersion: 3,
+    formatVersion: 4,
     schemaVersion: CURRENT_SCHEMA_VERSION,
     exportedAt: new Date().toISOString(),
     includesJournalNotice: true,
@@ -194,15 +346,24 @@ export async function createPortableExport(
       learningSteps: stepRows.length,
       learningLogs: logRows.length,
       notes: noteRows.length,
+      papers: paperRows.length,
+      researchQuestions: questionRows.length,
+      datasets: datasetRows.length,
+      datasetVersions: datasetVerRows.length,
+      models: modelRows.length,
+      modelVersions: modelVerRows.length,
+      experiments: experimentRows.length,
+      experimentDatasets: expDatasetRows.length,
+      experimentModels: expModelRows.length,
+      projects: projectRows.length,
+      architectureRecords: archRows.length,
+      developmentLogs: devLogRows.length,
+      milestones: milestoneRows.length,
       itemLinks: linkRows.length,
       timelineEvents: eventRows.length,
       files: fileManifest.length,
     },
-    items: itemRows.map((i) => ({
-      id: i.id,
-      kind: i.kind,
-      createdAt: i.createdAt.toISOString(),
-    })),
+    items: itemRows.map((i) => ({ id: i.id, kind: i.kind, createdAt: i.createdAt.toISOString() })),
     focusItems: focusRows.map((f) => ({
       itemId: f.itemId,
       localDate: f.localDate,
@@ -255,6 +416,112 @@ export async function createPortableExport(
       createdAt: n.createdAt.toISOString(),
       updatedAt: n.updatedAt.toISOString(),
     })),
+    papers: paperRows.map((p) => ({
+      itemId: p.itemId,
+      title: p.title,
+      authors: p.authors,
+      publishedYear: p.publishedYear,
+      doi: p.doi,
+      normalizedDoi: p.normalizedDoi,
+      notes: p.notes,
+      createdAt: p.createdAt.toISOString(),
+      updatedAt: p.updatedAt.toISOString(),
+    })),
+    researchQuestions: questionRows.map((q) => ({
+      itemId: q.itemId,
+      title: q.title,
+      description: q.description,
+      state: q.state,
+      conclusion: q.conclusion,
+      createdAt: q.createdAt.toISOString(),
+      updatedAt: q.updatedAt.toISOString(),
+    })),
+    datasets: datasetRows.map((d) => ({
+      itemId: d.itemId,
+      name: d.name,
+      description: d.description,
+      createdAt: d.createdAt.toISOString(),
+      updatedAt: d.updatedAt.toISOString(),
+    })),
+    datasetVersions: datasetVerRows.map((dv) => ({
+      itemId: dv.itemId,
+      datasetId: dv.datasetId,
+      versionLabel: dv.versionLabel,
+      source: dv.source,
+      description: dv.description,
+      createdAt: dv.createdAt.toISOString(),
+      updatedAt: dv.updatedAt.toISOString(),
+    })),
+    models: modelRows.map((m) => ({
+      itemId: m.itemId,
+      name: m.name,
+      description: m.description,
+      createdAt: m.createdAt.toISOString(),
+      updatedAt: m.updatedAt.toISOString(),
+    })),
+    modelVersions: modelVerRows.map((mv) => ({
+      itemId: mv.itemId,
+      modelId: mv.modelId,
+      versionLabel: mv.versionLabel,
+      source: mv.source,
+      description: mv.description,
+      createdAt: mv.createdAt.toISOString(),
+      updatedAt: mv.updatedAt.toISOString(),
+    })),
+    experiments: experimentRows.map((ex) => ({
+      itemId: ex.itemId,
+      questionId: ex.questionId,
+      title: ex.title,
+      state: ex.state,
+      protocol: ex.protocol,
+      parameters: ex.parameters,
+      result: ex.result,
+      startedAt: ex.startedAt ? ex.startedAt.toISOString() : null,
+      endedAt: ex.endedAt ? ex.endedAt.toISOString() : null,
+      createdAt: ex.createdAt.toISOString(),
+      updatedAt: ex.updatedAt.toISOString(),
+    })),
+    experimentDatasets: expDatasetRows.map((ed) => ({
+      experimentId: ed.experimentId,
+      datasetVersionId: ed.datasetVersionId,
+    })),
+    experimentModels: expModelRows.map((em) => ({
+      experimentId: em.experimentId,
+      modelVersionId: em.modelVersionId,
+    })),
+    projects: projectRows.map((p) => ({
+      itemId: p.itemId,
+      title: p.title,
+      summary: p.summary,
+      state: p.state,
+      createdAt: p.createdAt.toISOString(),
+      updatedAt: p.updatedAt.toISOString(),
+    })),
+    architectureRecords: archRows.map((a) => ({
+      itemId: a.itemId,
+      projectId: a.projectId,
+      title: a.title,
+      body: a.body,
+      createdAt: a.createdAt.toISOString(),
+      updatedAt: a.updatedAt.toISOString(),
+    })),
+    developmentLogs: devLogRows.map((dl) => ({
+      itemId: dl.itemId,
+      projectId: dl.projectId,
+      localDate: dl.localDate,
+      body: dl.body,
+      createdAt: dl.createdAt.toISOString(),
+      updatedAt: dl.updatedAt.toISOString(),
+    })),
+    milestones: milestoneRows.map((m) => ({
+      itemId: m.itemId,
+      projectId: m.projectId,
+      title: m.title,
+      dueDate: m.dueDate,
+      completedAt: m.completedAt ? m.completedAt.toISOString() : null,
+      createdAt: m.createdAt.toISOString(),
+      updatedAt: m.updatedAt.toISOString(),
+    })),
     itemLinks: linkRows.map((l) => ({
       sourceId: l.sourceId,
       targetId: l.targetId,
@@ -294,7 +561,7 @@ export function readAndVerifyPortableExport(
   const encrypted = fs.readFileSync(path.resolve(archivePath));
   const decrypted = decryptEnvelope(encrypted, passphrase);
   const parsed = JSON.parse(decrypted.toString("utf8")) as PortableBundlePayload;
-  if (parsed.kind !== "portable_export" || parsed.formatVersion !== 3) {
+  if (parsed.kind !== "portable_export" || parsed.formatVersion !== 4) {
     throw new Error("不是有效的便携导出包");
   }
   if (
@@ -306,6 +573,19 @@ export function readAndVerifyPortableExport(
     parsed.counts.learningSteps !== parsed.learningSteps.length ||
     parsed.counts.learningLogs !== parsed.learningLogs.length ||
     parsed.counts.notes !== parsed.notes.length ||
+    parsed.counts.papers !== parsed.papers.length ||
+    parsed.counts.researchQuestions !== parsed.researchQuestions.length ||
+    parsed.counts.datasets !== parsed.datasets.length ||
+    parsed.counts.datasetVersions !== parsed.datasetVersions.length ||
+    parsed.counts.models !== parsed.models.length ||
+    parsed.counts.modelVersions !== parsed.modelVersions.length ||
+    parsed.counts.experiments !== parsed.experiments.length ||
+    parsed.counts.experimentDatasets !== parsed.experimentDatasets.length ||
+    parsed.counts.experimentModels !== parsed.experimentModels.length ||
+    parsed.counts.projects !== parsed.projects.length ||
+    parsed.counts.architectureRecords !== parsed.architectureRecords.length ||
+    parsed.counts.developmentLogs !== parsed.developmentLogs.length ||
+    parsed.counts.milestones !== parsed.milestones.length ||
     parsed.counts.itemLinks !== parsed.itemLinks.length ||
     parsed.counts.timelineEvents !== parsed.timelineEvents.length ||
     parsed.counts.files !== parsed.files.length

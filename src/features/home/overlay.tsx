@@ -102,7 +102,7 @@ interface OverlayProps {
   archivedCaptures: CaptureDto[];
   clockOptions: React.ReactNode;
   onUnauthorized: () => void;
-  onOpenSource: (kind: ItemKind, id: string, meta?: { pathId?: string }) => Promise<void>;
+  onOpenSource: (kind: ItemKind, id: string, meta?: { pathId?: string; projectId?: string }) => Promise<void>;
   onCreateFocus: (args: {
     title: string;
     localDate: string;
@@ -481,7 +481,7 @@ function SearchModal({
 }: {
   close: () => void;
   onUnauthorized: () => void;
-  onOpenSource: (kind: ItemKind, id: string, meta?: { pathId?: string }) => Promise<void>;
+  onOpenSource: (kind: ItemKind, id: string, meta?: { pathId?: string; projectId?: string }) => Promise<void>;
 }) {
   const [query, setQuery] = useState("");
   const [matches, setMatches] = useState<HomeSearchMatch[]>([]);
@@ -535,7 +535,7 @@ function SearchModal({
         aria-label="搜索记录"
         value={query}
         type="search"
-        placeholder="搜索关注、速记、学习路线、日志与笔记…"
+        placeholder="搜索关注、速记、学习、科研论文/问题/实验与项目…"
         autoComplete="off"
         autoCorrect="off"
         spellCheck={false}
@@ -569,7 +569,13 @@ function SearchModal({
                       ? "var(--home)"
                       : m.kind === "captures"
                         ? "var(--journal)"
-                        : "var(--learning)",
+                        : m.kind === "papers" ||
+                            m.kind === "research_questions" ||
+                            m.kind === "experiments"
+                          ? "var(--research)"
+                          : m.kind === "projects"
+                            ? "var(--projects)"
+                            : "var(--learning)",
                 } as React.CSSProperties
               }
               onClick={() => void onOpenSource(m.kind, m.id)}
@@ -587,7 +593,15 @@ function SearchModal({
                       ? "路线"
                       : m.kind === "learning_logs"
                         ? "日志"
-                        : "笔记"}
+                        : m.kind === "notes"
+                          ? "笔记"
+                          : m.kind === "papers"
+                            ? "论文"
+                            : m.kind === "research_questions"
+                              ? "问题"
+                              : m.kind === "experiments"
+                                ? "实验"
+                                : "项目"}
               </span>
               <span className="excerpt">{m.text}</span>
               <span className="when">{m.localDate.slice(5)}</span>
@@ -613,10 +627,10 @@ function TimelineModal({
   close: () => void;
   timeZone: string;
   onUnauthorized: () => void;
-  onOpenSource: (kind: ItemKind, id: string, meta?: { pathId?: string }) => Promise<void>;
+  onOpenSource: (kind: ItemKind, id: string, meta?: { pathId?: string; projectId?: string }) => Promise<void>;
 }) {
   const [scopeFilter, setScopeFilter] = useState<
-    "" | "focus_items" | "captures" | "learning"
+    "" | "focus_items" | "captures" | "learning" | "research" | "projects"
   >("");
   const [dateFilter, setDateFilter] = useState("");
   const [events, setEvents] = useState<TimelineEventDto[]>([]);
@@ -632,8 +646,11 @@ function TimelineModal({
       setError(null);
       try {
         const params = new URLSearchParams({ limit: "15" });
-        if (scopeFilter === "learning") params.set("module", "learning");
-        else if (scopeFilter) params.set("kind", scopeFilter);
+        if (scopeFilter === "learning" || scopeFilter === "research" || scopeFilter === "projects") {
+          params.set("module", scopeFilter);
+        } else if (scopeFilter) {
+          params.set("kind", scopeFilter);
+        }
         if (dateFilter) params.set("date", dateFilter);
         if (cursor) params.set("cursor", cursor);
         const res = await fetch(`/api/timeline?${params.toString()}`);
@@ -703,6 +720,22 @@ function TimelineModal({
           >
             学习空间
           </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={scopeFilter === "research"}
+            onClick={() => setScopeFilter("research")}
+          >
+            科研空间
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={scopeFilter === "projects"}
+            onClick={() => setScopeFilter("projects")}
+          >
+            项目空间
+          </button>
         </div>
 
         <label className="tl-date-filter">
@@ -740,7 +773,10 @@ function TimelineModal({
             timeZone={timeZone}
             emptyText={dateFilter || scopeFilter ? "当前筛选条件下没有动态" : "还没有动态"}
             onSelectEvent={(ev) => {
-              void onOpenSource(ev.kind, ev.itemId, { pathId: ev.pathId });
+              void onOpenSource(ev.kind, ev.itemId, {
+                pathId: ev.pathId,
+                projectId: ev.projectId,
+              });
             }}
           />
           {nextCursor && (
@@ -879,7 +915,9 @@ function NoteLinksSection({
 }) {
   const [linked, setLinked] = useState<HydratedLinkTarget[]>([]);
   const [availableNotes, setAvailableNotes] = useState<NoteDto[]>([]);
-  const [selectedNoteId, setSelectedNoteId] = useState("");
+  const [availableQuestions, setAvailableQuestions] = useState<Array<{ id: string; title: string }>>([]);
+  const [availableProjects, setAvailableProjects] = useState<Array<{ id: string; title: string }>>([]);
+  const [selectedTargetId, setSelectedTargetId] = useState("");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
 
@@ -887,11 +925,18 @@ function NoteLinksSection({
     let active = true;
     async function load() {
       try {
-        const [linksRes, notesRes] = await Promise.all([
+        const [linksRes, notesRes, questionsRes, projectsRes] = await Promise.all([
           fetch(`/api/links?itemId=${encodeURIComponent(sourceId)}`),
           fetch("/api/learning/notes"),
+          fetch("/api/research/questions"),
+          fetch("/api/projects"),
         ]);
-        if (linksRes.status === 401 || notesRes.status === 401) {
+        if (
+          linksRes.status === 401 ||
+          notesRes.status === 401 ||
+          questionsRes.status === 401 ||
+          projectsRes.status === 401
+        ) {
           onUnauthorized();
           return;
         }
@@ -900,8 +945,16 @@ function NoteLinksSection({
           outgoing?: HydratedLinkTarget[];
         };
         const notesData = (await notesRes.json().catch(() => ({}))) as { notes?: NoteDto[] };
+        const qData = (await questionsRes.json().catch(() => ({}))) as {
+          questions?: Array<{ id: string; title: string }>;
+        };
+        const pData = (await projectsRes.json().catch(() => ({}))) as {
+          projects?: Array<{ id: string; title: string }>;
+        };
         setLinked(linksData.outgoing ?? []);
         setAvailableNotes(notesData.notes ?? []);
+        setAvailableQuestions(qData.questions ?? []);
+        setAvailableProjects(pData.projects ?? []);
       } finally {
         if (active) setLoading(false);
       }
@@ -912,21 +965,37 @@ function NoteLinksSection({
     };
   }, [sourceId, onUnauthorized]);
 
-  if (loading || (availableNotes.length === 0 && linked.length === 0)) {
+  const totalTargets =
+    availableNotes.length + availableQuestions.length + availableProjects.length;
+  if (loading || (totalTargets === 0 && linked.length === 0)) {
     return null;
   }
 
   const linkedIds = new Set(linked.map((l) => l.id));
-  const linkable = availableNotes.filter((n) => !linkedIds.has(n.id));
+  const linkableNotes = availableNotes.filter((n) => !linkedIds.has(n.id));
+  const linkableQuestions = availableQuestions.filter((q) => !linkedIds.has(q.id));
+  const linkableProjects = availableProjects.filter((p) => !linkedIds.has(p.id));
+  const hasAnyLinkable =
+    linkableNotes.length > 0 || linkableQuestions.length > 0 || linkableProjects.length > 0;
+
+  function hrefFor(item: HydratedLinkTarget) {
+    if (item.kind === "research_questions") {
+      return `/research?tab=questions&questionId=${encodeURIComponent(item.id)}`;
+    }
+    if (item.kind === "projects") {
+      return `/projects?projectId=${encodeURIComponent(item.id)}`;
+    }
+    return `/learning?tab=notes&noteId=${encodeURIComponent(item.id)}`;
+  }
 
   async function addLink() {
-    if (!selectedNoteId || busy) return;
+    if (!selectedTargetId || busy) return;
     setBusy(true);
     try {
       const res = await fetch("/api/links", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sourceId, targetId: selectedNoteId }),
+        body: JSON.stringify({ sourceId, targetId: selectedTargetId }),
       });
       if (res.status === 401) {
         onUnauthorized();
@@ -935,7 +1004,7 @@ function NoteLinksSection({
       const data = (await res.json().catch(() => ({}))) as { outgoing?: HydratedLinkTarget[] };
       if (res.ok && data.outgoing) {
         setLinked(data.outgoing);
-        setSelectedNoteId("");
+        setSelectedTargetId("");
       }
     } finally {
       setBusy(false);
@@ -966,13 +1035,13 @@ function NoteLinksSection({
   return (
     <div className="link-picker-box">
       <div className="kicker">
-        <Link2 size={12} aria-hidden="true" /> 关联学习笔记
+        <Link2 size={12} aria-hidden="true" /> 跨模块关联（笔记 / 研究问题 / 项目）
       </div>
       {linked.length > 0 && (
         <div className="linked-chips">
           {linked.map((item) => (
             <span key={item.id} className="linked-chip">
-              <Link href={`/learning?tab=notes&noteId=${encodeURIComponent(item.id)}`}>
+              <Link href={hrefFor(item)}>
                 {item.summary}
                 <ArrowUpRight size={12} />
               </Link>
@@ -988,24 +1057,46 @@ function NoteLinksSection({
           ))}
         </div>
       )}
-      {linkable.length > 0 && (
+      {hasAnyLinkable && (
         <div className="link-picker-row">
           <select
             aria-label="选择要关联的学习笔记"
-            value={selectedNoteId}
-            onChange={(e) => setSelectedNoteId(e.target.value)}
+            value={selectedTargetId}
+            onChange={(e) => setSelectedTargetId(e.target.value)}
           >
-            <option value="">选择学习笔记…</option>
-            {linkable.map((n) => (
-              <option key={n.id} value={n.id}>
-                {n.title}
-              </option>
-            ))}
+            <option value="">选择笔记、研究问题或项目…</option>
+            {linkableNotes.length > 0 && (
+              <optgroup label="学习笔记">
+                {linkableNotes.map((n) => (
+                  <option key={n.id} value={n.id}>
+                    {n.title}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            {linkableQuestions.length > 0 && (
+              <optgroup label="研究问题">
+                {linkableQuestions.map((q) => (
+                  <option key={q.id} value={q.id}>
+                    {q.title}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+            {linkableProjects.length > 0 && (
+              <optgroup label="项目档案">
+                {linkableProjects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.title}
+                  </option>
+                ))}
+              </optgroup>
+            )}
           </select>
           <button
             type="button"
             className="btn"
-            disabled={!selectedNoteId || busy}
+            disabled={!selectedTargetId || busy}
             onClick={() => void addLink()}
           >
             关联笔记

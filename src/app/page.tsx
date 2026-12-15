@@ -5,6 +5,8 @@ import { listFocusByRange } from "@/features/home/server/focus-service";
 import { listTimelineEvents } from "@/features/home/server/timeline-service";
 import { formatIsoDateInZone, shiftIsoDate } from "@/features/home/server/types";
 import { listLearningPaths, listNotes } from "@/features/learning/server/learning-service";
+import { listProjects } from "@/features/projects/server/projects-service";
+import { listExperiments, listPapers } from "@/features/research/server/research-service";
 import { listToolFavorites } from "@/features/toolbox/server/favorites-service";
 import { getOwnerSession } from "@/server/auth/guard";
 import { getDb } from "@/server/db";
@@ -35,6 +37,9 @@ export default async function HomePage({
     toolFavorites,
     learningPaths,
     learningNotes,
+    paperList,
+    experimentList,
+    projectList,
   ] = await Promise.all([
     listFocusByRange(db, from, to),
     listCaptures(db, { archived: false }),
@@ -43,6 +48,9 @@ export default async function HomePage({
     listToolFavorites(db),
     listLearningPaths(db),
     listNotes(db),
+    listPapers(db),
+    listExperiments(db),
+    listProjects(db),
   ]);
 
   return (
@@ -59,6 +67,9 @@ export default async function HomePage({
         toolboxFavoriteCount: toolFavorites.length,
         learningPathCount: learningPaths.length,
         learningNoteCount: learningNotes.length,
+        researchPaperCount: paperList.length,
+        researchExperimentCount: experimentList.length,
+        projectCount: projectList.length,
         openTimelineInitially: params.open === "timeline",
       }}
     />
