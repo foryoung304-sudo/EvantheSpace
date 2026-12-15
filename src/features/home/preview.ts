@@ -47,7 +47,14 @@ export function timelineActionLabel(kind: ItemKind, action: TimelineAction): str
   if (action === "created") {
     if (kind === "focus_items") return "添加关注";
     if (kind === "captures") return "快速记录";
+    if (kind === "learning_paths") return "新建路线";
+    if (kind === "learning_logs") return "学习日志";
+    if (kind === "notes") return "知识笔记";
     return "新建记录";
+  }
+  if (kind === "learning_steps") {
+    if (action === "completed") return "完成节点";
+    if (action === "reopened") return "重开节点";
   }
   const map: Record<Exclude<TimelineAction, "created">, string> = {
     completed: "完成关注",
@@ -63,6 +70,14 @@ export function timelineActionLabel(kind: ItemKind, action: TimelineAction): str
 }
 
 export function timelineActionColor(kind: ItemKind, action: TimelineAction): string {
+  if (
+    kind === "learning_paths" ||
+    kind === "learning_steps" ||
+    kind === "learning_logs" ||
+    kind === "notes"
+  ) {
+    return "var(--learning)";
+  }
   if (action === "completed" || action === "succeeded") return "var(--learning)";
   if (action === "archived" || action === "cancelled") return "var(--muted)";
   if (action === "restored") return "var(--toolbox)";

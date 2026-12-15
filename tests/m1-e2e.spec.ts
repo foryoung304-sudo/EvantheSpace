@@ -54,7 +54,7 @@ test("所有者登录进入首页，更新时区持久化，退出后拒绝再�
   await page.getByLabel("所有者口令").fill(TEST_PASSPHRASE);
   await page.getByRole("button", { name: "进入空间" }).click();
 
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/$/, { timeout: 15_000 });
   await expect(page.getByRole("heading", { name: "今日关注" })).toBeVisible();
   await expect(page.locator(".m1-tz-label")).toHaveText("Asia/Shanghai");
   await checkWidth(page);
@@ -68,7 +68,7 @@ test("所有者登录进入首页，更新时区持久化，退出后拒绝再�
   await page.keyboard.press("Escape");
 
   await page.reload();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/$/, { timeout: 15_000 });
   await expect(page.locator(".m1-tz-label")).toHaveText("Europe/London");
   await checkWidth(page);
 

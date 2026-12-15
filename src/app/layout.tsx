@@ -8,8 +8,8 @@ import "@fontsource/ibm-plex-mono/600.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Evanthe Space · 首页预览",
-  description: "仅供本地试用的个人空间设计预览。刷新后内容清空。",
+  title: "Evanthe Space",
+  description: "Private long-term personal platform for daily focus, toolbox, learning, research, projects, and journal.",
   robots: { index: false, follow: false },
 };
 

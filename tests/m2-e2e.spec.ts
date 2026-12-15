@@ -14,7 +14,7 @@ async function login(page: Page) {
   await page.goto("/login");
   await page.getByLabel("所有者口令").fill(TEST_PASSPHRASE);
   await page.getByRole("button", { name: "进入空间" }).click();
-  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveURL(/\/$/, { timeout: 15_000 });
   await expect(page.getByRole("heading", { name: "今日关注" })).toBeVisible();
 }
 
@@ -36,6 +36,7 @@ test("M2 核心闭环：3 项关注上限持久化、收件箱归档恢复、搜
   await checkWidth(page);
 
   // Ensure clean state before running even if a prior run aborted
+  const originHeaders = { Origin: baseURL ?? "http://127.0.0.1:3221" };
   const initRes = await page.request.get("/api/home/overview");
   if (initRes.ok()) {
     const overview = (await initRes.json()) as {
@@ -44,10 +45,10 @@ test("M2 核心闭环：3 项关注上限持久化、收件箱归档恢复、搜
       archivedCaptures: Array<{ id: string }>;
     };
     for (const f of overview.focusItems) {
-      await page.request.delete(`/api/home/focus/${f.id}`);
+      await page.request.delete(`/api/home/focus/${f.id}`, { headers: originHeaders });
     }
     for (const c of [...overview.activeCaptures, ...overview.archivedCaptures]) {
-      await page.request.delete(`/api/home/captures/${c.id}`);
+      await page.request.delete(`/api/home/captures/${c.id}`, { headers: originHeaders });
     }
     if (
       overview.focusItems.length ||

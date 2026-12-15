@@ -15,6 +15,13 @@
       "when": 1797260000000,
       "tag": "0001_m2_home_timeline",
       "breakpoints": false
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797330000000,
+      "tag": "0002_m3_toolbox_learning",
+      "breakpoints": false
     }
   ]
 }

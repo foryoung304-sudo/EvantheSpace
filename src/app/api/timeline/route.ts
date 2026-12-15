@@ -6,6 +6,10 @@ import { getDb } from "@/server/db";
 import { ITEM_KINDS, type ItemKind } from "@/server/db/schema";
 
 const KIND_SET = new Set<string>(ITEM_KINDS);
+const MODULE_KINDS: Record<string, ItemKind[]> = {
+  home: ["focus_items", "captures"],
+  learning: ["learning_paths", "learning_steps", "learning_logs", "notes"],
+};
 
 export async function GET(request: Request) {
   const auth = await requireOwnerSession();
@@ -26,6 +30,15 @@ export async function GET(request: Request) {
       { status: 400, headers: PRIVATE_NO_STORE_HEADERS },
     );
   }
+  const moduleParam = url.searchParams.get("module") ?? undefined;
+  const moduleKinds = moduleParam ? MODULE_KINDS[moduleParam] : undefined;
+  if (moduleParam && !moduleKinds) {
+    return NextResponse.json(
+      { error: "无效的空间筛选参数" },
+      { status: 400, headers: PRIVATE_NO_STORE_HEADERS },
+    );
+  }
+
   const cursor = url.searchParams.get("cursor") ?? undefined;
   const limitRaw = Number(url.searchParams.get("limit") ?? "20");
   const limit = Number.isFinite(limitRaw) ? Math.max(1, Math.min(50, Math.floor(limitRaw))) : 20;
@@ -35,6 +48,7 @@ export async function GET(request: Request) {
     timeZone: auth.owner.timeZone,
     localDate: dateParam,
     kind: kindParam as ItemKind | undefined,
+    kinds: kindParam ? undefined : moduleKinds,
     cursor,
     limit,
   });

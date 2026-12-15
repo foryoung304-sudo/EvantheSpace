@@ -9,8 +9,13 @@ import {
   focusItems,
   itemLinks,
   items,
+  learningLogs,
+  learningPaths,
+  learningSteps,
+  notes,
   owners,
   timelineEvents,
+  toolFavorites,
 } from "../db/schema";
 import { resolveSafeStoragePath, sha256Hex } from "../storage/files";
 import { decryptEnvelope, encryptEnvelope } from "./crypto";
@@ -27,7 +32,7 @@ export interface PortableFileManifestEntry {
 
 export interface PortableBundlePayload {
   kind: "portable_export";
-  formatVersion: 2;
+  formatVersion: 3;
   schemaVersion: string;
   exportedAt: string;
   includesJournalNotice: true;
@@ -38,6 +43,11 @@ export interface PortableBundlePayload {
     items: number;
     focusItems: number;
     captures: number;
+    toolFavorites: number;
+    learningPaths: number;
+    learningSteps: number;
+    learningLogs: number;
+    notes: number;
     itemLinks: number;
     timelineEvents: number;
     files: number;
@@ -56,6 +66,39 @@ export interface PortableBundlePayload {
     itemId: string;
     body: string;
     archivedAt: string | null;
+    createdAt: string;
+    updatedAt: string;
+  }>;
+  toolFavorites: Array<{ toolKey: string; createdAt: string }>;
+  learningPaths: Array<{
+    itemId: string;
+    title: string;
+    goal: string | null;
+    createdAt: string;
+    updatedAt: string;
+  }>;
+  learningSteps: Array<{
+    itemId: string;
+    pathId: string;
+    position: number;
+    title: string;
+    completedAt: string | null;
+    createdAt: string;
+    updatedAt: string;
+  }>;
+  learningLogs: Array<{
+    itemId: string;
+    stepId: string | null;
+    localDate: string;
+    body: string;
+    createdAt: string;
+    updatedAt: string;
+  }>;
+  notes: Array<{
+    itemId: string;
+    stepId: string | null;
+    title: string;
+    body: string;
     createdAt: string;
     updatedAt: string;
   }>;
@@ -80,12 +123,31 @@ export async function createPortableExport(
     throw new Error("所有者账户尚未初始化，无法导出");
   }
 
-  const itemRows = await db.select().from(items);
-  const focusRows = await db.select().from(focusItems);
-  const captureRows = await db.select().from(captures);
-  const linkRows = await db.select().from(itemLinks);
-  const eventRows = await db.select().from(timelineEvents);
-  const readyFileRows = await db.select().from(files).where(eq(files.state, "ready"));
+  const [
+    itemRows,
+    focusRows,
+    captureRows,
+    favoriteRows,
+    pathRows,
+    stepRows,
+    logRows,
+    noteRows,
+    linkRows,
+    eventRows,
+    readyFileRows,
+  ] = await Promise.all([
+    db.select().from(items),
+    db.select().from(focusItems),
+    db.select().from(captures),
+    db.select().from(toolFavorites),
+    db.select().from(learningPaths),
+    db.select().from(learningSteps),
+    db.select().from(learningLogs),
+    db.select().from(notes),
+    db.select().from(itemLinks),
+    db.select().from(timelineEvents),
+    db.select().from(files).where(eq(files.state, "ready")),
+  ]);
 
   const fileManifest: PortableFileManifestEntry[] = [];
   const blobsBase64: Record<string, string> = {};
@@ -118,7 +180,7 @@ export async function createPortableExport(
   // Strictly exclude password_hash, sessions, secrets, staged/pending_delete files.
   const payload: PortableBundlePayload = {
     kind: "portable_export",
-    formatVersion: 2,
+    formatVersion: 3,
     schemaVersion: CURRENT_SCHEMA_VERSION,
     exportedAt: new Date().toISOString(),
     includesJournalNotice: true,
@@ -127,6 +189,11 @@ export async function createPortableExport(
       items: itemRows.length,
       focusItems: focusRows.length,
       captures: captureRows.length,
+      toolFavorites: favoriteRows.length,
+      learningPaths: pathRows.length,
+      learningSteps: stepRows.length,
+      learningLogs: logRows.length,
+      notes: noteRows.length,
       itemLinks: linkRows.length,
       timelineEvents: eventRows.length,
       files: fileManifest.length,
@@ -151,6 +218,42 @@ export async function createPortableExport(
       archivedAt: c.archivedAt ? c.archivedAt.toISOString() : null,
       createdAt: c.createdAt.toISOString(),
       updatedAt: c.updatedAt.toISOString(),
+    })),
+    toolFavorites: favoriteRows.map((fav) => ({
+      toolKey: fav.toolKey,
+      createdAt: fav.createdAt.toISOString(),
+    })),
+    learningPaths: pathRows.map((p) => ({
+      itemId: p.itemId,
+      title: p.title,
+      goal: p.goal,
+      createdAt: p.createdAt.toISOString(),
+      updatedAt: p.updatedAt.toISOString(),
+    })),
+    learningSteps: stepRows.map((s) => ({
+      itemId: s.itemId,
+      pathId: s.pathId,
+      position: s.position,
+      title: s.title,
+      completedAt: s.completedAt ? s.completedAt.toISOString() : null,
+      createdAt: s.createdAt.toISOString(),
+      updatedAt: s.updatedAt.toISOString(),
+    })),
+    learningLogs: logRows.map((l) => ({
+      itemId: l.itemId,
+      stepId: l.stepId,
+      localDate: l.localDate,
+      body: l.body,
+      createdAt: l.createdAt.toISOString(),
+      updatedAt: l.updatedAt.toISOString(),
+    })),
+    notes: noteRows.map((n) => ({
+      itemId: n.itemId,
+      stepId: n.stepId,
+      title: n.title,
+      body: n.body,
+      createdAt: n.createdAt.toISOString(),
+      updatedAt: n.updatedAt.toISOString(),
     })),
     itemLinks: linkRows.map((l) => ({
       sourceId: l.sourceId,
@@ -191,13 +294,18 @@ export function readAndVerifyPortableExport(
   const encrypted = fs.readFileSync(path.resolve(archivePath));
   const decrypted = decryptEnvelope(encrypted, passphrase);
   const parsed = JSON.parse(decrypted.toString("utf8")) as PortableBundlePayload;
-  if (parsed.kind !== "portable_export" || parsed.formatVersion !== 2) {
+  if (parsed.kind !== "portable_export" || parsed.formatVersion !== 3) {
     throw new Error("不是有效的便携导出包");
   }
   if (
     parsed.counts.items !== parsed.items.length ||
     parsed.counts.focusItems !== parsed.focusItems.length ||
     parsed.counts.captures !== parsed.captures.length ||
+    parsed.counts.toolFavorites !== parsed.toolFavorites.length ||
+    parsed.counts.learningPaths !== parsed.learningPaths.length ||
+    parsed.counts.learningSteps !== parsed.learningSteps.length ||
+    parsed.counts.learningLogs !== parsed.learningLogs.length ||
+    parsed.counts.notes !== parsed.notes.length ||
     parsed.counts.itemLinks !== parsed.itemLinks.length ||
     parsed.counts.timelineEvents !== parsed.timelineEvents.length ||
     parsed.counts.files !== parsed.files.length

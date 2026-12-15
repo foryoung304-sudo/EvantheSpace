@@ -1,7 +1,6 @@
 "use client";
 
 import { Lock, Moon, Sun } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { type FormEvent, useState } from "react";
 
 function BrandMark() {
@@ -26,7 +25,6 @@ function BrandMark() {
 }
 
 export function LoginForm() {
-  const router = useRouter();
   const [passphrase, setPassphrase] = useState("");
   const [dark, setDark] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -49,8 +47,8 @@ export function LoginForm() {
         return;
       }
       setPassphrase("");
-      router.replace("/");
-      router.refresh();
+      window.location.assign("/");
+      return;
     } catch {
       setError("无法连接到本地服务，请稍后重试");
     } finally {

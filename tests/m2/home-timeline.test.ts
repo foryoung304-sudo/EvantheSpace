@@ -365,7 +365,7 @@ describe("M2.3 — Unified Timeline, timezone boundaries, item_links matrix, sea
       );
       expect(portExp.itemCount).toBe(3);
       const inspected = readAndVerifyPortableExport(portableFile, "portable-passphrase-synthetic-m2");
-      expect(inspected.formatVersion).toBe(2);
+      expect(inspected.formatVersion).toBe(3);
       expect(inspected.counts.focusItems).toBe(1);
       expect(inspected.counts.captures).toBe(1);
       expect(inspected.counts.itemLinks).toBe(2);

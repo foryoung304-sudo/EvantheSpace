@@ -32,11 +32,19 @@ export interface TimelineEventDto {
   localDate?: string;
   completed?: boolean;
   archived?: boolean;
+  pathId?: string;
+}
+
+export interface HydratedLinkTarget {
+  id: string;
+  kind: ItemKind;
+  summary: string;
+  localDate?: string;
 }
 
 export interface HomeSearchMatch {
   id: string;
-  kind: "focus_items" | "captures";
+  kind: "focus_items" | "captures" | "learning_paths" | "learning_logs" | "notes";
   text: string;
   localDate: string;
   completed?: boolean;

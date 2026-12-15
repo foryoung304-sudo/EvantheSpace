@@ -2,48 +2,27 @@
 
 import {
   ArrowUpRight,
-  BookOpen,
   Check,
-  FlaskConical,
-  FolderClosed,
-  History,
-  House,
   Inbox,
   Lock,
   LogOut,
-  Moon,
-  Notebook,
   Pin,
   Search,
   Settings,
-  Sun,
   Undo2,
-  Wrench,
 } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CaptureDto, FocusDto, TimelineEventDto } from "@/features/home/server/types";
+import { TOOL_REGISTRY } from "@/features/toolbox/registry";
+import type { ItemKind } from "@/server/db/schema";
+import { BrandMark, SpaceRail } from "@/shared/ui/space-rail";
 import { Calendar } from "./calendar";
 import { Focus } from "./focus";
 import { ActivityList, Overlay, type Panel } from "./overlay";
 import { dayLabel, formatInZone, hasFocusSpace, shift, spaces } from "./preview";
 import { usePaperDrag } from "./use-paper-drag";
-
-const icons = {
-  tools: Wrench,
-  learn: BookOpen,
-  research: FlaskConical,
-  projects: FolderClosed,
-  journal: Notebook,
-};
-
-const spaceVars = {
-  tools: "var(--toolbox)",
-  learn: "var(--learning)",
-  research: "var(--research)",
-  projects: "var(--projects)",
-  journal: "var(--journal)",
-};
 
 const themes = { orbit: "轨道", haze: "余晖", quiet: "夜幕" };
 
@@ -65,27 +44,10 @@ export interface InitialHomeOverview {
   activeCaptures: CaptureDto[];
   archivedCaptures: CaptureDto[];
   recentEvents: TimelineEventDto[];
-}
-
-function BrandMark({ size = 26 }: { size?: number }) {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 32 32" width={size} height={size} fill="none">
-      <ellipse
-        cx="16"
-        cy="16"
-        rx="13.2"
-        ry="5.8"
-        transform="rotate(-26 16 16)"
-        stroke="var(--home)"
-        strokeWidth="1.45"
-      />
-      <path
-        d="M16 5.2L17.5 14.5L26.8 16L17.5 17.5L16 26.8L14.5 17.5L5.2 16L14.5 14.5Z"
-        fill="var(--ink)"
-      />
-      <circle cx="24.8" cy="9.6" r="1.9" fill="var(--home)" />
-    </svg>
-  );
+  toolboxFavoriteCount: number;
+  learningPathCount: number;
+  learningNoteCount: number;
+  openTimelineInitially?: boolean;
 }
 
 function greetingFor(time: string) {
@@ -138,7 +100,9 @@ export function HomeWorkspace({ initialOverview }: { initialOverview: InitialHom
   const [loadingOverview, setLoadingOverview] = useState(false);
   const [overviewError, setOverviewError] = useState<string | null>(null);
 
-  const [panel, setPanel] = useState<Panel | null>(null);
+  const [panel, setPanel] = useState<Panel | null>(
+    initialOverview.openTimelineInitially ? { kind: "timeline" } : null,
+  );
   const [dark, setDark] = useState(false);
   const [atmosphere, setAtmosphere] = useState("orbit");
   const [draft, setDraft] = useState("");
@@ -163,9 +127,8 @@ export function HomeWorkspace({ initialOverview }: { initialOverview: InitialHom
   >;
 
   const handleUnauthorized = useCallback(() => {
-    router.replace("/login");
-    router.refresh();
-  }, [router]);
+    window.location.assign("/login");
+  }, []);
 
   const fetchOverview = useCallback(
     async (anchorDay: string) => {
@@ -469,7 +432,32 @@ export function HomeWorkspace({ initialOverview }: { initialOverview: InitialHom
     return { ok: true };
   }
 
-  async function handleOpenSource(kind: "focus_items" | "captures", id: string) {
+  async function handleOpenSource(kind: ItemKind, id: string, meta?: { pathId?: string }) {
+    if (kind === "learning_paths") {
+      setPanel(null);
+      router.push(`/learning?tab=paths&pathId=${encodeURIComponent(id)}`);
+      return;
+    }
+    if (kind === "learning_steps") {
+      setPanel(null);
+      const q = meta?.pathId ? `&pathId=${encodeURIComponent(meta.pathId)}` : "";
+      router.push(`/learning?tab=paths${q}`);
+      return;
+    }
+    if (kind === "learning_logs") {
+      setPanel(null);
+      router.push(`/learning?tab=logs&logId=${encodeURIComponent(id)}`);
+      return;
+    }
+    if (kind === "notes") {
+      setPanel(null);
+      router.push(`/learning?tab=notes&noteId=${encodeURIComponent(id)}`);
+      return;
+    }
+    if (kind !== "focus_items" && kind !== "captures") {
+      return;
+    }
+
     const endpoint =
       kind === "focus_items"
         ? `/api/home/focus/${encodeURIComponent(id)}`
@@ -608,60 +596,13 @@ export function HomeWorkspace({ initialOverview }: { initialOverview: InitialHom
       data-atmosphere={atmosphere}
     >
       {/* Left Frosted Rail with Custom Observatory Star-Orbit Emblem */}
-      <aside className="rail">
-        <a href="#home" aria-label="Evanthe Space" className="mark" title="Evanthe Space">
-          <BrandMark size={28} />
-        </a>
-
-        <nav aria-label="空间导航">
-          <a href="#home" aria-current="page" title="首页" aria-label="首页">
-            <House />
-            <span>首页</span>
-            <i />
-          </a>
-          {spaces.map((space) => {
-            const Icon = icons[space.key];
-            return (
-              <button
-                key={space.key}
-                type="button"
-                style={{ "--c": spaceVars[space.key] } as React.CSSProperties}
-                onClick={() => setPanel({ kind: "space", space })}
-                aria-label={space.name}
-                title={space.name}
-              >
-                <Icon />
-                <span>{space.name}</span>
-                <i />
-              </button>
-            );
-          })}
-          <button
-            type="button"
-            className="timeline-btn"
-            aria-label="时间线"
-            title="时间线"
-            onClick={() => setPanel({ kind: "timeline" })}
-          >
-            <History />
-            <span>时间线</span>
-            <i />
-          </button>
-        </nav>
-
-        <button
-          type="button"
-          className="theme-btn"
-          aria-label={dark ? "切换浅色" : "切换深色"}
-          title={dark ? "切换浅色" : "切换深色"}
-          onClick={() => setDark(!dark)}
-        >
-          {dark ? <Sun size={18} /> : <Moon size={18} />}
-        </button>
-        <div className="ver" aria-hidden="true">
-          EVANTHE SPACE · M2
-        </div>
-      </aside>
+      <SpaceRail
+        active="home"
+        dark={dark}
+        onToggleDark={() => setDark(!dark)}
+        onOpenSpace={(space) => setPanel({ kind: "space", space })}
+        onOpenTimeline={() => setPanel({ kind: "timeline" })}
+      />
 
       <main>
         {/* Editorial Masthead */}
@@ -924,12 +865,7 @@ export function HomeWorkspace({ initialOverview }: { initialOverview: InitialHom
             </div>
           </a>
 
-          <button
-            type="button"
-            className="mod m-toolbox"
-            aria-label="查看工具箱规划"
-            onClick={() => setPanel({ kind: "space", space: byKey.tools })}
-          >
+          <Link href="/toolbox" className="mod m-toolbox" aria-label="进入工具箱">
             <div className="top">
               <span className="idx">02</span>
               <span className="zh">个人工具台</span>
@@ -941,12 +877,12 @@ export function HomeWorkspace({ initialOverview }: { initialOverview: InitialHom
             <p className="desc">{byKey.tools.scope}</p>
             <div className="tool-grid" aria-hidden="true">
               <div className="tool">
-                <span>M3</span>
-                <b>文本统计台</b>
+                <span>LOCAL</span>
+                <b>{TOOL_REGISTRY.length} 款内置工具</b>
               </div>
               <div className="tool">
-                <span>LOCAL</span>
-                <b>零上传处理</b>
+                <span>STARRED</span>
+                <b>{initialOverview.toolboxFavoriteCount} 项已收藏</b>
               </div>
               <div className="tool">
                 <span>INBOX</span>
@@ -954,18 +890,13 @@ export function HomeWorkspace({ initialOverview }: { initialOverview: InitialHom
               </div>
             </div>
             <div className="foot">
-              <span>可扩展清单</span>
-              <span>本地优先</span>
-              <span>独立入口</span>
+              <span>文本统计台</span>
+              <span>JSON 格式化</span>
+              <span>时间戳换算</span>
             </div>
-          </button>
+          </Link>
 
-          <button
-            type="button"
-            className="mod m-learning"
-            aria-label="查看学习规划"
-            onClick={() => setPanel({ kind: "space", space: byKey.learn })}
-          >
+          <Link href="/learning" className="mod m-learning" aria-label="进入学习空间">
             <div className="top">
               <span className="idx">03</span>
               <span className="zh">知识路线</span>
@@ -1014,16 +945,18 @@ export function HomeWorkspace({ initialOverview }: { initialOverview: InitialHom
               </svg>
               <div className="nodes">
                 <span>
-                  <b>NODE 01</b>路线规划
+                  <b>PATHS</b>
+                  {initialOverview.learningPathCount} 条路线
                 </span>
                 <span>
-                  <b>NODE 02</b>过程日志
+                  <b>LOGS</b>过程日志
                 </span>
                 <span>
-                  <b>NODE 03</b>知识笔记
+                  <b>NOTES</b>
+                  {initialOverview.learningNoteCount} 篇笔记
                 </span>
                 <span>
-                  <b>LINK</b>关联文献
+                  <b>LINK</b>首页双向回溯
                 </span>
               </div>
             </div>
@@ -1032,7 +965,7 @@ export function HomeWorkspace({ initialOverview }: { initialOverview: InitialHom
               <span>学习日志</span>
               <span>知识笔记</span>
             </div>
-          </button>
+          </Link>
 
           <button
             type="button"
@@ -1154,9 +1087,7 @@ export function HomeWorkspace({ initialOverview }: { initialOverview: InitialHom
               timeZone={timeZone}
               limit={5}
               onSelectEvent={(ev) => {
-                if (ev.kind === "focus_items" || ev.kind === "captures") {
-                  void handleOpenSource(ev.kind, ev.itemId);
-                }
+                void handleOpenSource(ev.kind, ev.itemId, { pathId: ev.pathId });
               }}
             />
           </section>
@@ -1208,7 +1139,7 @@ export function HomeWorkspace({ initialOverview }: { initialOverview: InitialHom
           <span>EVANTHE SPACE · PERSONAL OPERATING SYSTEM</span>
           <span className="sp" />
           <span className="m1-tz-label">{timeZone}</span>
-          <span>MILESTONE 2 · 私有持久化已启用</span>
+          <span>MILESTONE 3 · 工具箱与学习空间已启用</span>
         </footer>
       </main>
 

@@ -5,6 +5,7 @@ import {
   customType,
   date,
   index,
+  integer,
   pgTable,
   primaryKey,
   smallint,
@@ -198,5 +199,82 @@ export const timelineEvents = pgTable(
   (table) => [
     index("timeline_events_order_idx").on(table.occurredAt, table.id),
     index("timeline_events_item_idx").on(table.itemId),
+  ],
+);
+
+export const toolFavorites = pgTable("tool_favorites", {
+  toolKey: text("tool_key").primaryKey(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const learningPaths = pgTable(
+  "learning_paths",
+  {
+    itemId: uuid("item_id")
+      .primaryKey()
+      .references(() => items.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    goal: text("goal"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("learning_paths_updated_idx").on(table.updatedAt, table.itemId)],
+);
+
+export const learningSteps = pgTable(
+  "learning_steps",
+  {
+    itemId: uuid("item_id")
+      .primaryKey()
+      .references(() => items.id, { onDelete: "cascade" }),
+    pathId: uuid("path_id")
+      .notNull()
+      .references(() => learningPaths.itemId, { onDelete: "restrict" }),
+    position: integer("position").notNull(),
+    title: text("title").notNull(),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    unique("learning_steps_path_position_unique").on(table.pathId, table.position),
+    index("learning_steps_path_idx").on(table.pathId, table.position),
+    check("learning_steps_position_positive", sql`${table.position} > 0`),
+  ],
+);
+
+export const learningLogs = pgTable(
+  "learning_logs",
+  {
+    itemId: uuid("item_id")
+      .primaryKey()
+      .references(() => items.id, { onDelete: "cascade" }),
+    stepId: uuid("step_id").references(() => learningSteps.itemId, { onDelete: "restrict" }),
+    localDate: date("local_date", { mode: "string" }).notNull(),
+    body: text("body").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("learning_logs_date_idx").on(table.localDate, table.itemId),
+    index("learning_logs_step_idx").on(table.stepId),
+  ],
+);
+
+export const notes = pgTable(
+  "notes",
+  {
+    itemId: uuid("item_id")
+      .primaryKey()
+      .references(() => items.id, { onDelete: "cascade" }),
+    stepId: uuid("step_id").references(() => learningSteps.itemId, { onDelete: "restrict" }),
+    title: text("title").notNull(),
+    body: text("body").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("notes_updated_idx").on(table.updatedAt, table.itemId),
+    index("notes_step_idx").on(table.stepId),
   ],
 );

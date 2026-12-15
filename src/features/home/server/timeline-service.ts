@@ -6,12 +6,17 @@ import {
   type ItemKind,
   itemLinks,
   items,
+  learningLogs,
+  learningPaths,
+  learningSteps,
+  notes,
   timelineEvents,
 } from "@/server/db/schema";
 import { isValidUuid } from "@/server/storage/files";
 import {
   formatIsoDateInZone,
   type HomeSearchMatch,
+  type HydratedLinkTarget,
   isValidIsoDate,
   localDateToUtcRange,
   type TimelineEventDto,
@@ -75,17 +80,72 @@ export async function listItemLinks(
   itemId: string,
 ): Promise<{ outgoing: Array<{ id: string; kind: ItemKind }>; incoming: Array<{ id: string; kind: ItemKind }> }> {
   if (!isValidUuid(itemId)) return { outgoing: [], incoming: [] };
-  const outLinks = await db
-    .select({ id: items.id, kind: items.kind })
-    .from(itemLinks)
-    .innerJoin(items, eq(itemLinks.targetId, items.id))
-    .where(eq(itemLinks.sourceId, itemId));
-  const inLinks = await db
-    .select({ id: items.id, kind: items.kind })
-    .from(itemLinks)
-    .innerJoin(items, eq(itemLinks.sourceId, items.id))
-    .where(eq(itemLinks.targetId, itemId));
+  const [outLinks, inLinks] = await Promise.all([
+    db
+      .select({ id: items.id, kind: items.kind })
+      .from(itemLinks)
+      .innerJoin(items, eq(itemLinks.targetId, items.id))
+      .where(eq(itemLinks.sourceId, itemId)),
+    db
+      .select({ id: items.id, kind: items.kind })
+      .from(itemLinks)
+      .innerJoin(items, eq(itemLinks.sourceId, items.id))
+      .where(eq(itemLinks.targetId, itemId)),
+  ]);
   return { outgoing: outLinks, incoming: inLinks };
+}
+
+async function hydrateLinkTargets(
+  db: AppDatabase,
+  entries: Array<{ id: string; kind: ItemKind }>,
+): Promise<HydratedLinkTarget[]> {
+  if (entries.length === 0) return [];
+  const focusIds = entries.filter((e) => e.kind === "focus_items").map((e) => e.id);
+  const captureIds = entries.filter((e) => e.kind === "captures").map((e) => e.id);
+  const noteIds = entries.filter((e) => e.kind === "notes").map((e) => e.id);
+
+  const [focusRows, captureRows, noteRows] = await Promise.all([
+    focusIds.length > 0
+      ? db.select().from(focusItems).where(inArray(focusItems.itemId, focusIds))
+      : Promise.resolve([]),
+    captureIds.length > 0
+      ? db.select().from(captures).where(inArray(captures.itemId, captureIds))
+      : Promise.resolve([]),
+    noteIds.length > 0
+      ? db.select().from(notes).where(inArray(notes.itemId, noteIds))
+      : Promise.resolve([]),
+  ]);
+
+  const focusMap = new Map(focusRows.map((f) => [f.itemId, f]));
+  const captureMap = new Map(captureRows.map((c) => [c.itemId, c]));
+  const noteMap = new Map(noteRows.map((n) => [n.itemId, n]));
+
+  const out: HydratedLinkTarget[] = [];
+  for (const entry of entries) {
+    if (entry.kind === "focus_items") {
+      const f = focusMap.get(entry.id);
+      if (f) out.push({ id: f.itemId, kind: "focus_items", summary: f.title, localDate: f.localDate });
+    } else if (entry.kind === "captures") {
+      const c = captureMap.get(entry.id);
+      if (c) out.push({ id: c.itemId, kind: "captures", summary: c.body });
+    } else if (entry.kind === "notes") {
+      const n = noteMap.get(entry.id);
+      if (n) out.push({ id: n.itemId, kind: "notes", summary: n.title });
+    }
+  }
+  return out;
+}
+
+export async function listHydratedItemLinks(
+  db: AppDatabase,
+  itemId: string,
+): Promise<{ outgoing: HydratedLinkTarget[]; incoming: HydratedLinkTarget[] }> {
+  const raw = await listItemLinks(db, itemId);
+  const [outgoing, incoming] = await Promise.all([
+    hydrateLinkTargets(db, raw.outgoing),
+    hydrateLinkTargets(db, raw.incoming),
+  ]);
+  return { outgoing, incoming };
 }
 
 function parseCursor(cursor?: string): { occurredAt: Date; id: string } | null {
@@ -109,6 +169,7 @@ export async function listTimelineEvents(
     timeZone: string;
     localDate?: string;
     kind?: ItemKind;
+    kinds?: ItemKind[];
     cursor?: string;
     limit?: number;
   },
@@ -116,7 +177,9 @@ export async function listTimelineEvents(
   const limit = Math.max(1, Math.min(options.limit ?? 20, 50));
   const conditions: SQL[] = [];
 
-  if (options.kind) {
+  if (options.kinds && options.kinds.length > 0) {
+    conditions.push(inArray(items.kind, options.kinds));
+  } else if (options.kind) {
     conditions.push(eq(items.kind, options.kind));
   }
 
@@ -157,18 +220,38 @@ export async function listTimelineEvents(
 
   const focusIds = pageRows.filter((r) => r.kind === "focus_items").map((r) => r.itemId);
   const captureIds = pageRows.filter((r) => r.kind === "captures").map((r) => r.itemId);
+  const pathIds = pageRows.filter((r) => r.kind === "learning_paths").map((r) => r.itemId);
+  const stepIds = pageRows.filter((r) => r.kind === "learning_steps").map((r) => r.itemId);
+  const logIds = pageRows.filter((r) => r.kind === "learning_logs").map((r) => r.itemId);
+  const noteIds = pageRows.filter((r) => r.kind === "notes").map((r) => r.itemId);
 
-  const [focusRows, captureRows] = await Promise.all([
+  const [focusRows, captureRows, pathRows, stepRows, logRows, noteRows] = await Promise.all([
     focusIds.length > 0
       ? db.select().from(focusItems).where(inArray(focusItems.itemId, focusIds))
       : Promise.resolve([]),
     captureIds.length > 0
       ? db.select().from(captures).where(inArray(captures.itemId, captureIds))
       : Promise.resolve([]),
+    pathIds.length > 0
+      ? db.select().from(learningPaths).where(inArray(learningPaths.itemId, pathIds))
+      : Promise.resolve([]),
+    stepIds.length > 0
+      ? db.select().from(learningSteps).where(inArray(learningSteps.itemId, stepIds))
+      : Promise.resolve([]),
+    logIds.length > 0
+      ? db.select().from(learningLogs).where(inArray(learningLogs.itemId, logIds))
+      : Promise.resolve([]),
+    noteIds.length > 0
+      ? db.select().from(notes).where(inArray(notes.itemId, noteIds))
+      : Promise.resolve([]),
   ]);
 
   const focusMap = new Map(focusRows.map((f) => [f.itemId, f]));
   const captureMap = new Map(captureRows.map((c) => [c.itemId, c]));
+  const pathMap = new Map(pathRows.map((p) => [p.itemId, p]));
+  const stepMap = new Map(stepRows.map((s) => [s.itemId, s]));
+  const logMap = new Map(logRows.map((l) => [l.itemId, l]));
+  const noteMap = new Map(noteRows.map((n) => [n.itemId, n]));
 
   const hydrated: TimelineEventDto[] = [];
   for (const row of pageRows) {
@@ -197,6 +280,54 @@ export async function listTimelineEvents(
         summary: c.body,
         archived: c.archivedAt !== null,
       });
+    } else if (row.kind === "learning_paths") {
+      const p = pathMap.get(row.itemId);
+      if (!p) continue;
+      hydrated.push({
+        id: row.id,
+        itemId: row.itemId,
+        kind: row.kind,
+        action: row.action,
+        occurredAt: row.occurredAt.toISOString(),
+        summary: p.title,
+        pathId: p.itemId,
+      });
+    } else if (row.kind === "learning_steps") {
+      const s = stepMap.get(row.itemId);
+      if (!s) continue;
+      hydrated.push({
+        id: row.id,
+        itemId: row.itemId,
+        kind: row.kind,
+        action: row.action,
+        occurredAt: row.occurredAt.toISOString(),
+        summary: s.title,
+        completed: s.completedAt !== null,
+        pathId: s.pathId,
+      });
+    } else if (row.kind === "learning_logs") {
+      const l = logMap.get(row.itemId);
+      if (!l) continue;
+      hydrated.push({
+        id: row.id,
+        itemId: row.itemId,
+        kind: row.kind,
+        action: row.action,
+        occurredAt: row.occurredAt.toISOString(),
+        summary: l.body,
+        localDate: l.localDate,
+      });
+    } else if (row.kind === "notes") {
+      const n = noteMap.get(row.itemId);
+      if (!n) continue;
+      hydrated.push({
+        id: row.id,
+        itemId: row.itemId,
+        kind: row.kind,
+        action: row.action,
+        occurredAt: row.occurredAt.toISOString(),
+        summary: n.title,
+      });
     }
   }
 
@@ -211,9 +342,12 @@ export async function searchHomeItems(
   timeZone: string,
 ): Promise<HomeSearchMatch[]> {
   const needle = query.trim().toLowerCase();
-  const [focusRows, captureRows] = await Promise.all([
+  const [focusRows, captureRows, pathRows, logRows, noteRows] = await Promise.all([
     db.select().from(focusItems).orderBy(desc(focusItems.localDate), desc(focusItems.updatedAt)),
     db.select().from(captures).orderBy(desc(captures.createdAt)),
+    db.select().from(learningPaths).orderBy(desc(learningPaths.updatedAt)),
+    db.select().from(learningLogs).orderBy(desc(learningLogs.localDate), desc(learningLogs.updatedAt)),
+    db.select().from(notes).orderBy(desc(notes.updatedAt)),
   ]);
 
   const results: HomeSearchMatch[] = [];
@@ -240,6 +374,44 @@ export async function searchHomeItems(
         localDate: formatIsoDateInZone(c.createdAt, timeZone),
         archived: c.archivedAt !== null,
         updatedAt: c.updatedAt.toISOString(),
+      });
+    }
+  }
+
+  for (const p of pathRows) {
+    const hay = `${p.title} ${p.goal ?? ""}`.toLowerCase();
+    if (!needle || hay.includes(needle)) {
+      results.push({
+        id: p.itemId,
+        kind: "learning_paths",
+        text: p.title,
+        localDate: formatIsoDateInZone(p.updatedAt, timeZone),
+        updatedAt: p.updatedAt.toISOString(),
+      });
+    }
+  }
+
+  for (const l of logRows) {
+    if (!needle || l.body.toLowerCase().includes(needle)) {
+      results.push({
+        id: l.itemId,
+        kind: "learning_logs",
+        text: l.body,
+        localDate: l.localDate,
+        updatedAt: l.updatedAt.toISOString(),
+      });
+    }
+  }
+
+  for (const n of noteRows) {
+    const hay = `${n.title} ${n.body}`.toLowerCase();
+    if (!needle || hay.includes(needle)) {
+      results.push({
+        id: n.itemId,
+        kind: "notes",
+        text: n.title,
+        localDate: formatIsoDateInZone(n.updatedAt, timeZone),
+        updatedAt: n.updatedAt.toISOString(),
       });
     }
   }

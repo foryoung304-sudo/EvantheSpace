@@ -1,13 +1,17 @@
 "use client";
 
-import { Archive, ArchiveRestore, ArrowRight, Compass, RefreshCw } from "lucide-react";
+import { Archive, ArchiveRestore, ArrowRight, ArrowUpRight, Compass, Link2, RefreshCw, X } from "lucide-react";
+import Link from "next/link";
 import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import type {
   CaptureDto,
   FocusDto,
   HomeSearchMatch,
+  HydratedLinkTarget,
   TimelineEventDto,
 } from "@/features/home/server/types";
+import type { NoteDto } from "@/features/learning/server/types";
+import type { ItemKind } from "@/server/db/schema";
 import { Modal } from "@/shared/ui/modal";
 import {
   dayLabel,
@@ -98,7 +102,7 @@ interface OverlayProps {
   archivedCaptures: CaptureDto[];
   clockOptions: React.ReactNode;
   onUnauthorized: () => void;
-  onOpenSource: (kind: "focus_items" | "captures", id: string) => Promise<void>;
+  onOpenSource: (kind: ItemKind, id: string, meta?: { pathId?: string }) => Promise<void>;
   onCreateFocus: (args: {
     title: string;
     localDate: string;
@@ -236,6 +240,7 @@ export function Overlay(props: OverlayProps) {
         close={close}
         item={panel.item}
         focusItems={props.focusItems}
+        onUnauthorized={props.onUnauthorized}
         onUpdateFocus={props.onUpdateFocus}
         onDeleteFocus={props.onDeleteFocus}
       />
@@ -247,6 +252,7 @@ export function Overlay(props: OverlayProps) {
       close={close}
       capture={panel.capture}
       today={props.today}
+      onUnauthorized={props.onUnauthorized}
       onUpdateCapture={props.onUpdateCapture}
       onDeleteCapture={props.onDeleteCapture}
       onPin={(text) => props.open({ kind: "newFocus", day: props.today, source: text })}
@@ -475,7 +481,7 @@ function SearchModal({
 }: {
   close: () => void;
   onUnauthorized: () => void;
-  onOpenSource: (kind: "focus_items" | "captures", id: string) => Promise<void>;
+  onOpenSource: (kind: ItemKind, id: string, meta?: { pathId?: string }) => Promise<void>;
 }) {
   const [query, setQuery] = useState("");
   const [matches, setMatches] = useState<HomeSearchMatch[]>([]);
@@ -529,7 +535,7 @@ function SearchModal({
         aria-label="搜索记录"
         value={query}
         type="search"
-        placeholder="搜索已持久化的关注与速记…"
+        placeholder="搜索关注、速记、学习路线、日志与笔记…"
         autoComplete="off"
         autoCorrect="off"
         spellCheck={false}
@@ -558,13 +564,30 @@ function SearchModal({
               className="entry"
               style={
                 {
-                  "--c": m.kind === "focus_items" ? "var(--home)" : "var(--journal)",
+                  "--c":
+                    m.kind === "focus_items"
+                      ? "var(--home)"
+                      : m.kind === "captures"
+                        ? "var(--journal)"
+                        : "var(--learning)",
                 } as React.CSSProperties
               }
               onClick={() => void onOpenSource(m.kind, m.id)}
             >
               <span className="tag">
-                {m.kind === "focus_items" ? (m.completed ? "已完成" : "关注") : m.archived ? "已归档" : "速记"}
+                {m.kind === "focus_items"
+                  ? m.completed
+                    ? "已完成"
+                    : "关注"
+                  : m.kind === "captures"
+                    ? m.archived
+                      ? "已归档"
+                      : "速记"
+                    : m.kind === "learning_paths"
+                      ? "路线"
+                      : m.kind === "learning_logs"
+                        ? "日志"
+                        : "笔记"}
               </span>
               <span className="excerpt">{m.text}</span>
               <span className="when">{m.localDate.slice(5)}</span>
@@ -590,9 +613,11 @@ function TimelineModal({
   close: () => void;
   timeZone: string;
   onUnauthorized: () => void;
-  onOpenSource: (kind: "focus_items" | "captures", id: string) => Promise<void>;
+  onOpenSource: (kind: ItemKind, id: string, meta?: { pathId?: string }) => Promise<void>;
 }) {
-  const [kindFilter, setKindFilter] = useState<"" | "focus_items" | "captures">("");
+  const [scopeFilter, setScopeFilter] = useState<
+    "" | "focus_items" | "captures" | "learning"
+  >("");
   const [dateFilter, setDateFilter] = useState("");
   const [events, setEvents] = useState<TimelineEventDto[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
@@ -607,7 +632,8 @@ function TimelineModal({
       setError(null);
       try {
         const params = new URLSearchParams({ limit: "15" });
-        if (kindFilter) params.set("kind", kindFilter);
+        if (scopeFilter === "learning") params.set("module", "learning");
+        else if (scopeFilter) params.set("kind", scopeFilter);
         if (dateFilter) params.set("date", dateFilter);
         if (cursor) params.set("cursor", cursor);
         const res = await fetch(`/api/timeline?${params.toString()}`);
@@ -634,7 +660,7 @@ function TimelineModal({
         setLoadingMore(false);
       }
     },
-    [kindFilter, dateFilter, onUnauthorized],
+    [scopeFilter, dateFilter, onUnauthorized],
   );
 
   useEffect(() => {
@@ -648,26 +674,34 @@ function TimelineModal({
           <button
             type="button"
             role="tab"
-            aria-selected={kindFilter === ""}
-            onClick={() => setKindFilter("")}
+            aria-selected={scopeFilter === ""}
+            onClick={() => setScopeFilter("")}
           >
             全部
           </button>
           <button
             type="button"
             role="tab"
-            aria-selected={kindFilter === "focus_items"}
-            onClick={() => setKindFilter("focus_items")}
+            aria-selected={scopeFilter === "focus_items"}
+            onClick={() => setScopeFilter("focus_items")}
           >
             每日关注
           </button>
           <button
             type="button"
             role="tab"
-            aria-selected={kindFilter === "captures"}
-            onClick={() => setKindFilter("captures")}
+            aria-selected={scopeFilter === "captures"}
+            onClick={() => setScopeFilter("captures")}
           >
             快速记录
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={scopeFilter === "learning"}
+            onClick={() => setScopeFilter("learning")}
+          >
+            学习空间
           </button>
         </div>
 
@@ -704,11 +738,9 @@ function TimelineModal({
           <ActivityList
             events={events}
             timeZone={timeZone}
-            emptyText={dateFilter || kindFilter ? "当前筛选条件下没有动态" : "还没有动态"}
+            emptyText={dateFilter || scopeFilter ? "当前筛选条件下没有动态" : "还没有动态"}
             onSelectEvent={(ev) => {
-              if (ev.kind === "focus_items" || ev.kind === "captures") {
-                void onOpenSource(ev.kind, ev.itemId);
-              }
+              void onOpenSource(ev.kind, ev.itemId, { pathId: ev.pathId });
             }}
           />
           {nextCursor && (
@@ -838,16 +870,164 @@ function NewFocusModal({
   );
 }
 
+function NoteLinksSection({
+  sourceId,
+  onUnauthorized,
+}: {
+  sourceId: string;
+  onUnauthorized: () => void;
+}) {
+  const [linked, setLinked] = useState<HydratedLinkTarget[]>([]);
+  const [availableNotes, setAvailableNotes] = useState<NoteDto[]>([]);
+  const [selectedNoteId, setSelectedNoteId] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    async function load() {
+      try {
+        const [linksRes, notesRes] = await Promise.all([
+          fetch(`/api/links?itemId=${encodeURIComponent(sourceId)}`),
+          fetch("/api/learning/notes"),
+        ]);
+        if (linksRes.status === 401 || notesRes.status === 401) {
+          onUnauthorized();
+          return;
+        }
+        if (!active) return;
+        const linksData = (await linksRes.json().catch(() => ({}))) as {
+          outgoing?: HydratedLinkTarget[];
+        };
+        const notesData = (await notesRes.json().catch(() => ({}))) as { notes?: NoteDto[] };
+        setLinked(linksData.outgoing ?? []);
+        setAvailableNotes(notesData.notes ?? []);
+      } finally {
+        if (active) setLoading(false);
+      }
+    }
+    void load();
+    return () => {
+      active = false;
+    };
+  }, [sourceId, onUnauthorized]);
+
+  if (loading || (availableNotes.length === 0 && linked.length === 0)) {
+    return null;
+  }
+
+  const linkedIds = new Set(linked.map((l) => l.id));
+  const linkable = availableNotes.filter((n) => !linkedIds.has(n.id));
+
+  async function addLink() {
+    if (!selectedNoteId || busy) return;
+    setBusy(true);
+    try {
+      const res = await fetch("/api/links", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sourceId, targetId: selectedNoteId }),
+      });
+      if (res.status === 401) {
+        onUnauthorized();
+        return;
+      }
+      const data = (await res.json().catch(() => ({}))) as { outgoing?: HydratedLinkTarget[] };
+      if (res.ok && data.outgoing) {
+        setLinked(data.outgoing);
+        setSelectedNoteId("");
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function removeLink(targetId: string) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const res = await fetch(
+        `/api/links?sourceId=${encodeURIComponent(sourceId)}&targetId=${encodeURIComponent(targetId)}`,
+        { method: "DELETE" },
+      );
+      if (res.status === 401) {
+        onUnauthorized();
+        return;
+      }
+      const data = (await res.json().catch(() => ({}))) as { outgoing?: HydratedLinkTarget[] };
+      if (res.ok && data.outgoing) {
+        setLinked(data.outgoing);
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="link-picker-box">
+      <div className="kicker">
+        <Link2 size={12} aria-hidden="true" /> 关联学习笔记
+      </div>
+      {linked.length > 0 && (
+        <div className="linked-chips">
+          {linked.map((item) => (
+            <span key={item.id} className="linked-chip">
+              <Link href={`/learning?tab=notes&noteId=${encodeURIComponent(item.id)}`}>
+                {item.summary}
+                <ArrowUpRight size={12} />
+              </Link>
+              <button
+                type="button"
+                aria-label={`解除关联 ${item.summary}`}
+                disabled={busy}
+                onClick={() => void removeLink(item.id)}
+              >
+                <X size={12} />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+      {linkable.length > 0 && (
+        <div className="link-picker-row">
+          <select
+            aria-label="选择要关联的学习笔记"
+            value={selectedNoteId}
+            onChange={(e) => setSelectedNoteId(e.target.value)}
+          >
+            <option value="">选择学习笔记…</option>
+            {linkable.map((n) => (
+              <option key={n.id} value={n.id}>
+                {n.title}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            className="btn"
+            disabled={!selectedNoteId || busy}
+            onClick={() => void addLink()}
+          >
+            关联笔记
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function EditFocusModal({
   close,
   item,
   focusItems,
+  onUnauthorized,
   onUpdateFocus,
   onDeleteFocus,
 }: {
   close: () => void;
   item: FocusDto;
   focusItems: FocusDto[];
+  onUnauthorized: () => void;
   onUpdateFocus: (args: {
     id: string;
     title: string;
@@ -953,6 +1133,7 @@ function EditFocusModal({
                 setError(null);
               }}
             />
+            <NoteLinksSection sourceId={base.id} onUnauthorized={onUnauthorized} />
           </>
         )}
 
@@ -1038,6 +1219,7 @@ function EditCaptureModal({
   close,
   capture,
   today,
+  onUnauthorized,
   onUpdateCapture,
   onDeleteCapture,
   onPin,
@@ -1045,6 +1227,7 @@ function EditCaptureModal({
   close: () => void;
   capture: CaptureDto;
   today: string;
+  onUnauthorized: () => void;
   onUpdateCapture: (args: {
     id: string;
     body?: string;
@@ -1134,6 +1317,7 @@ function EditCaptureModal({
                 setError(null);
               }}
             />
+            <NoteLinksSection sourceId={base.id} onUnauthorized={onUnauthorized} />
           </>
         )}
 
