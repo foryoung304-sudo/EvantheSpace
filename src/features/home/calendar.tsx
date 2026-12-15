@@ -1,9 +1,10 @@
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { useRef, useState } from "react";
-import { dayLabel, type Entry, hasSpace, shift, weekday, weekdays, weekOf } from "./preview";
+import type { FocusDto } from "@/features/home/server/types";
+import { dayLabel, hasFocusSpace, shift, weekday, weekdays, weekOf } from "./preview";
 
 function moveMonth(day: string, delta: number) {
-  const date = new Date(day);
+  const date = new Date(`${day}T00:00:00Z`);
   const n = date.getUTCDate();
   date.setUTCMonth(date.getUTCMonth() + delta + 1, 0);
   date.setUTCDate(Math.min(n, date.getUTCDate()));
@@ -14,25 +15,28 @@ function monthDays(day: string) {
   const first = `${day.slice(0, 8)}01`;
   const start = weekOf(first)[0];
   const end = weekOf(shift(moveMonth(first, 1), -1))[6];
-  return Array.from({ length: 1 + (Date.parse(end) - Date.parse(start)) / 86400000 }, (_, i) =>
-    shift(start, i),
+  return Array.from(
+    { length: 1 + (Date.parse(`${end}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 86400000 },
+    (_, i) => shift(start, i),
   );
 }
 
 export function Calendar({
   today,
   day,
-  entries,
+  focusItems,
   select,
   target,
   dragging,
+  loading = false,
 }: {
   today: string;
   day: string;
-  entries: Entry[];
+  focusItems: FocusDto[];
   select: (day: string) => void;
   target: string;
   dragging: boolean;
+  loading?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
   const [direction, setDirection] = useState(1);
@@ -61,7 +65,7 @@ export function Calendar({
   }
 
   return (
-    <section className="planner" aria-label="日历">
+    <section className="planner" aria-label="日历" aria-busy={loading}>
       <div className="calendar-tools">
         <button
           type="button"
@@ -77,6 +81,7 @@ export function Calendar({
         </button>
 
         <div className="turn">
+          {loading && <span className="sync-tag">同步中…</span>}
           <button
             type="button"
             className="icon-btn"
@@ -123,14 +128,16 @@ export function Calendar({
           }}
         >
           {dates.map((d, i) => {
-            const items = entries.filter((e) => e.type === "focus" && e.day === d);
+            const items = focusItems
+              .filter((item) => item.localDate === d)
+              .sort((a, b) => a.slot - b.slot);
             return (
               <button
                 key={d}
                 type="button"
                 data-date={d}
                 data-outside={d.slice(5, 7) !== month}
-                data-drop={target === d ? (hasSpace(entries, d) ? "yes" : "full") : undefined}
+                data-drop={target === d ? (hasFocusSpace(focusItems, d) ? "yes" : "full") : undefined}
                 aria-pressed={d === day}
                 aria-current={d === today ? "date" : undefined}
                 aria-label={dayLabel(d)}
@@ -167,8 +174,8 @@ export function Calendar({
                   )}
                 </span>
                 <span className="marks">
-                  {items.map((e) => (
-                    <i key={e.id} data-done={e.type === "focus" && e.done} />
+                  {items.map((item) => (
+                    <i key={item.id} data-done={Boolean(item.completedAt)} />
                   ))}
                 </span>
               </button>

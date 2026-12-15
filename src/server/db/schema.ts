@@ -3,11 +3,14 @@ import {
   bigint,
   check,
   customType,
+  date,
   index,
   pgTable,
+  primaryKey,
   smallint,
   text,
   timestamp,
+  unique,
   uuid,
 } from "drizzle-orm/pg-core";
 
@@ -60,6 +63,19 @@ export type AttachmentParentKind = (typeof ATTACHMENT_PARENT_KINDS)[number];
 
 export const FILE_STATES = ["staged", "ready", "pending_delete"] as const;
 export type FileState = (typeof FILE_STATES)[number];
+
+export const TIMELINE_ACTIONS = [
+  "created",
+  "completed",
+  "reopened",
+  "archived",
+  "restored",
+  "running",
+  "succeeded",
+  "failed",
+  "cancelled",
+] as const;
+export type TimelineAction = (typeof TIMELINE_ACTIONS)[number];
 
 export const owners = pgTable(
   "owners",
@@ -115,4 +131,72 @@ export const files = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [index("files_item_id_idx").on(table.itemId), index("files_state_idx").on(table.state)],
+);
+
+export const focusItems = pgTable(
+  "focus_items",
+  {
+    itemId: uuid("item_id")
+      .primaryKey()
+      .references(() => items.id, { onDelete: "cascade" }),
+    localDate: date("local_date", { mode: "string" }).notNull(),
+    slot: smallint("slot").notNull(),
+    title: text("title").notNull(),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    unique("focus_items_local_date_slot_unique").on(table.localDate, table.slot),
+    index("focus_items_local_date_idx").on(table.localDate, table.slot),
+    check("focus_items_slot_range", sql`${table.slot} BETWEEN 1 AND 3`),
+  ],
+);
+
+export const captures = pgTable(
+  "captures",
+  {
+    itemId: uuid("item_id")
+      .primaryKey()
+      .references(() => items.id, { onDelete: "cascade" }),
+    body: text("body").notNull(),
+    archivedAt: timestamp("archived_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [index("captures_archived_created_idx").on(table.archivedAt, table.createdAt)],
+);
+
+export const itemLinks = pgTable(
+  "item_links",
+  {
+    sourceId: uuid("source_id")
+      .notNull()
+      .references(() => items.id, { onDelete: "cascade" }),
+    targetId: uuid("target_id")
+      .notNull()
+      .references(() => items.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.sourceId, table.targetId] }),
+    index("item_links_target_idx").on(table.targetId, table.sourceId),
+    check("item_links_no_self", sql`${table.sourceId} <> ${table.targetId}`),
+  ],
+);
+
+export const timelineEvents = pgTable(
+  "timeline_events",
+  {
+    id: uuid("id").primaryKey(),
+    itemId: uuid("item_id")
+      .notNull()
+      .references(() => items.id, { onDelete: "cascade" }),
+    action: text("action").$type<TimelineAction>().notNull(),
+    occurredAt: timestamp("occurred_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    index("timeline_events_order_idx").on(table.occurredAt, table.id),
+    index("timeline_events_item_idx").on(table.itemId),
+  ],
 );

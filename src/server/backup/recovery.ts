@@ -3,18 +3,33 @@ import path from "node:path";
 import { eq } from "drizzle-orm";
 import type { AppDatabase, DatabaseHandle } from "../db";
 import { applyMigrations, CURRENT_SCHEMA_VERSION } from "../db/migrate";
-import { files, type ItemKind, items, owners, sessions } from "../db/schema";
+import {
+  captures,
+  files,
+  focusItems,
+  type ItemKind,
+  itemLinks,
+  items,
+  owners,
+  sessions,
+  type TimelineAction,
+  timelineEvents,
+} from "../db/schema";
 import { isValidUuid, resolveSafeStoragePath, sha256Hex } from "../storage/files";
 import { decryptEnvelope, encryptEnvelope } from "./crypto";
 
 export interface RecoveryBackupPayload {
   kind: "recovery_backup";
-  formatVersion: 1;
+  formatVersion: 2;
   schemaVersion: string;
   createdAt: string;
   counts: {
     owners: number;
     items: number;
+    focusItems: number;
+    captures: number;
+    itemLinks: number;
+    timelineEvents: number;
     files: number;
   };
   owner: {
@@ -25,6 +40,29 @@ export interface RecoveryBackupPayload {
     updatedAt: string;
   };
   items: Array<{ id: string; kind: ItemKind; createdAt: string }>;
+  focusItems: Array<{
+    itemId: string;
+    localDate: string;
+    slot: number;
+    title: string;
+    completedAt: string | null;
+    createdAt: string;
+    updatedAt: string;
+  }>;
+  captures: Array<{
+    itemId: string;
+    body: string;
+    archivedAt: string | null;
+    createdAt: string;
+    updatedAt: string;
+  }>;
+  itemLinks: Array<{ sourceId: string; targetId: string; createdAt: string }>;
+  timelineEvents: Array<{
+    id: string;
+    itemId: string;
+    action: TimelineAction;
+    occurredAt: string;
+  }>;
   files: Array<{
     id: string;
     storageKey: string;
@@ -52,6 +90,10 @@ export async function createRecoveryBackup(
   }
   const owner = ownerRows[0];
   const itemRows = await db.select().from(items);
+  const focusRows = await db.select().from(focusItems);
+  const captureRows = await db.select().from(captures);
+  const linkRows = await db.select().from(itemLinks);
+  const eventRows = await db.select().from(timelineEvents);
   const readyFiles = await db.select().from(files).where(eq(files.state, "ready"));
 
   const fileEntries: RecoveryBackupPayload["files"] = [];
@@ -86,10 +128,18 @@ export async function createRecoveryBackup(
 
   const payload: RecoveryBackupPayload = {
     kind: "recovery_backup",
-    formatVersion: 1,
+    formatVersion: 2,
     schemaVersion: CURRENT_SCHEMA_VERSION,
     createdAt: new Date().toISOString(),
-    counts: { owners: 1, items: itemRows.length, files: fileEntries.length },
+    counts: {
+      owners: 1,
+      items: itemRows.length,
+      focusItems: focusRows.length,
+      captures: captureRows.length,
+      itemLinks: linkRows.length,
+      timelineEvents: eventRows.length,
+      files: fileEntries.length,
+    },
     owner: {
       id: 1,
       passwordHash: owner.passwordHash,
@@ -101,6 +151,33 @@ export async function createRecoveryBackup(
       id: i.id,
       kind: i.kind,
       createdAt: i.createdAt.toISOString(),
+    })),
+    focusItems: focusRows.map((f) => ({
+      itemId: f.itemId,
+      localDate: f.localDate,
+      slot: f.slot,
+      title: f.title,
+      completedAt: f.completedAt ? f.completedAt.toISOString() : null,
+      createdAt: f.createdAt.toISOString(),
+      updatedAt: f.updatedAt.toISOString(),
+    })),
+    captures: captureRows.map((c) => ({
+      itemId: c.itemId,
+      body: c.body,
+      archivedAt: c.archivedAt ? c.archivedAt.toISOString() : null,
+      createdAt: c.createdAt.toISOString(),
+      updatedAt: c.updatedAt.toISOString(),
+    })),
+    itemLinks: linkRows.map((l) => ({
+      sourceId: l.sourceId,
+      targetId: l.targetId,
+      createdAt: l.createdAt.toISOString(),
+    })),
+    timelineEvents: eventRows.map((e) => ({
+      id: e.id,
+      itemId: e.itemId,
+      action: e.action,
+      occurredAt: e.occurredAt.toISOString(),
     })),
     files: fileEntries,
     blobsBase64,
@@ -127,12 +204,11 @@ export async function restoreRecoveryBackup(
   archivePath: string,
   passphrase: string,
 ): Promise<{ itemCount: number; fileCount: number; sessionsCleared: true }> {
-  // Phase 1: Decrypt and verify EVERY manifest entry & blob BEFORE mutating target.
   const encrypted = fs.readFileSync(path.resolve(archivePath));
   const decrypted = decryptEnvelope(encrypted, passphrase);
   const payload = JSON.parse(decrypted.toString("utf8")) as RecoveryBackupPayload;
 
-  if (payload.kind !== "recovery_backup" || payload.formatVersion !== 1) {
+  if (payload.kind !== "recovery_backup" || payload.formatVersion !== 2) {
     throw new Error("无效的恢复备份格式");
   }
   if (payload.schemaVersion !== CURRENT_SCHEMA_VERSION) {
@@ -141,6 +217,10 @@ export async function restoreRecoveryBackup(
   if (
     payload.counts.owners !== 1 ||
     payload.counts.items !== payload.items.length ||
+    payload.counts.focusItems !== payload.focusItems.length ||
+    payload.counts.captures !== payload.captures.length ||
+    payload.counts.itemLinks !== payload.itemLinks.length ||
+    payload.counts.timelineEvents !== payload.timelineEvents.length ||
     payload.counts.files !== payload.files.length
   ) {
     throw new Error("备份清单数量校验失败");
@@ -164,10 +244,8 @@ export async function restoreRecoveryBackup(
     decodedBlobs.set(f.storageKey, bytes);
   }
 
-  // Phase 2: Ensure migrations applied on target DB.
   await applyMigrations(targetHandle);
 
-  // Phase 3: Write files into target storage directory safely before committing DB.
   const resolvedRoot = path.resolve(targetStorageDir);
   fs.mkdirSync(resolvedRoot, { recursive: true });
   const writtenPaths: string[] = [];
@@ -181,9 +259,12 @@ export async function restoreRecoveryBackup(
       writtenPaths.push(dest);
     }
 
-    // Phase 4: Atomically replace DB tables and clear ALL sessions.
     await targetHandle.db.transaction(async (tx) => {
       await tx.delete(sessions);
+      await tx.delete(timelineEvents);
+      await tx.delete(itemLinks);
+      await tx.delete(focusItems);
+      await tx.delete(captures);
       await tx.delete(files);
       await tx.delete(items);
       await tx.delete(owners);
@@ -204,6 +285,45 @@ export async function restoreRecoveryBackup(
         });
       }
 
+      for (const f of payload.focusItems) {
+        await tx.insert(focusItems).values({
+          itemId: f.itemId,
+          localDate: f.localDate,
+          slot: f.slot,
+          title: f.title,
+          completedAt: f.completedAt ? new Date(f.completedAt) : null,
+          createdAt: new Date(f.createdAt),
+          updatedAt: new Date(f.updatedAt),
+        });
+      }
+
+      for (const c of payload.captures) {
+        await tx.insert(captures).values({
+          itemId: c.itemId,
+          body: c.body,
+          archivedAt: c.archivedAt ? new Date(c.archivedAt) : null,
+          createdAt: new Date(c.createdAt),
+          updatedAt: new Date(c.updatedAt),
+        });
+      }
+
+      for (const l of payload.itemLinks) {
+        await tx.insert(itemLinks).values({
+          sourceId: l.sourceId,
+          targetId: l.targetId,
+          createdAt: new Date(l.createdAt),
+        });
+      }
+
+      for (const e of payload.timelineEvents) {
+        await tx.insert(timelineEvents).values({
+          id: e.id,
+          itemId: e.itemId,
+          action: e.action,
+          occurredAt: new Date(e.occurredAt),
+        });
+      }
+
       for (const f of payload.files) {
         await tx.insert(files).values({
           id: f.id,
@@ -220,16 +340,23 @@ export async function restoreRecoveryBackup(
       }
     });
 
-    // Phase 5: Post-restore audit (counts, unique owner, zero sessions, on-disk SHA-256).
     const restoredOwners = await targetHandle.db.select().from(owners);
     const restoredSessions = await targetHandle.db.select().from(sessions);
     const restoredItems = await targetHandle.db.select().from(items);
+    const restoredFocus = await targetHandle.db.select().from(focusItems);
+    const restoredCaptures = await targetHandle.db.select().from(captures);
+    const restoredLinks = await targetHandle.db.select().from(itemLinks);
+    const restoredEvents = await targetHandle.db.select().from(timelineEvents);
     const restoredFiles = await targetHandle.db.select().from(files);
 
     if (
       restoredOwners.length !== 1 ||
       restoredSessions.length !== 0 ||
       restoredItems.length !== payload.items.length ||
+      restoredFocus.length !== payload.focusItems.length ||
+      restoredCaptures.length !== payload.captures.length ||
+      restoredLinks.length !== payload.itemLinks.length ||
+      restoredEvents.length !== payload.timelineEvents.length ||
       restoredFiles.length !== payload.files.length
     ) {
       throw new Error("恢复后核验失败：行数或会话状态异常");

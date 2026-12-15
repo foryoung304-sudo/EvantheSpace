@@ -1,25 +1,44 @@
-import { CalendarArrowUp, Check, GripVertical, Plus } from "lucide-react";
-import { type Entry, MAX_FOCUS } from "./preview";
+import { CalendarArrowUp, Check, GripVertical, Plus, RefreshCw } from "lucide-react";
+import type { FocusDto } from "@/features/home/server/types";
+import { MAX_FOCUS } from "./preview";
 import type { DragHandle } from "./use-paper-drag";
 
 interface FocusProps {
   day: string;
   today: string;
-  entries: Entry[];
-  toggle: (id: number) => void;
-  edit: (id: number) => void;
+  focusItems: FocusDto[];
+  toggle: (item: FocusDto) => void;
+  edit: (item: FocusDto) => void;
   add: () => void;
   handle: DragHandle;
+  busyIds: ReadonlySet<string>;
+  loading?: boolean;
+  error?: string | null;
+  onRetry?: () => void;
 }
 
-export function Focus({ day, today, entries, toggle, edit, add, handle }: FocusProps) {
-  const focus = entries.filter((e) => e.type === "focus" && e.day === day).reverse();
-  const doneCount = focus.filter((e) => e.type === "focus" && e.done).length;
+export function Focus({
+  day,
+  today,
+  focusItems,
+  toggle,
+  edit,
+  add,
+  handle,
+  busyIds,
+  loading = false,
+  error = null,
+  onRetry,
+}: FocusProps) {
+  const focus = focusItems
+    .filter((item) => item.localDate === day)
+    .sort((a, b) => a.slot - b.slot);
+  const doneCount = focus.filter((item) => Boolean(item.completedAt)).length;
   const full = focus.length >= MAX_FOCUS;
   const pct = focus.length ? (doneCount / MAX_FOCUS) * 100 : 0;
 
   return (
-    <section className="today" aria-label="今日关注">
+    <section className="today" aria-label="今日关注" aria-busy={loading}>
       <div className="today-head">
         <h2>
           {day === today
@@ -39,38 +58,51 @@ export function Focus({ day, today, entries, toggle, edit, add, handle }: FocusP
       </div>
 
       <div className="focus-list">
-        {focus.map(
-          (entry) =>
-            entry.type === "focus" && (
-              <div className={`focus-row${entry.done ? " done" : ""}`} key={entry.id}>
-                <label className="tick">
-                  <input
-                    aria-label={entry.text}
-                    type="checkbox"
-                    checked={entry.done}
-                    onChange={() => toggle(entry.id)}
-                  />
-                  <Check size={13} />
-                </label>
-                <button
-                  type="button"
-                  className={entry.done ? "done" : ""}
-                  onClick={() => edit(entry.id)}
-                >
-                  {entry.text}
-                </button>
-                <button
-                  type="button"
-                  aria-label="调整日期"
-                  className="grip icon-btn"
-                  title="点击修改，或拖到周历"
-                  {...handle(entry, () => edit(entry.id))}
-                >
-                  <GripVertical size={16} />
-                </button>
-              </div>
-            ),
+        {error && (
+          <div role="alert" className="state-banner">
+            <span>{error}</span>
+            {onRetry && (
+              <button type="button" className="link-btn" onClick={onRetry}>
+                <RefreshCw size={13} />
+                重试
+              </button>
+            )}
+          </div>
         )}
+        {focus.map((item) => {
+          const done = Boolean(item.completedAt);
+          const busy = busyIds.has(item.id);
+          return (
+            <div className={`focus-row${done ? " done" : ""}`} key={item.id}>
+              <label className="tick">
+                <input
+                  aria-label={item.title}
+                  type="checkbox"
+                  checked={done}
+                  disabled={busy}
+                  onChange={() => toggle(item)}
+                />
+                <Check size={13} />
+              </label>
+              <button
+                type="button"
+                className={done ? "done" : ""}
+                onClick={() => edit(item)}
+              >
+                {item.title}
+              </button>
+              <button
+                type="button"
+                aria-label="调整日期"
+                className="grip icon-btn"
+                title="点击修改，或拖到周历"
+                {...handle({ id: item.id, text: item.title }, () => edit(item))}
+              >
+                <GripVertical size={16} />
+              </button>
+            </div>
+          );
+        })}
         <button
           type="button"
           className="add-focus"

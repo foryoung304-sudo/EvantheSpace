@@ -3,7 +3,15 @@ import path from "node:path";
 import { eq } from "drizzle-orm";
 import type { AppDatabase } from "../db";
 import { CURRENT_SCHEMA_VERSION } from "../db/migrate";
-import { files, items, owners } from "../db/schema";
+import {
+  captures,
+  files,
+  focusItems,
+  itemLinks,
+  items,
+  owners,
+  timelineEvents,
+} from "../db/schema";
 import { resolveSafeStoragePath, sha256Hex } from "../storage/files";
 import { decryptEnvelope, encryptEnvelope } from "./crypto";
 
@@ -19,7 +27,7 @@ export interface PortableFileManifestEntry {
 
 export interface PortableBundlePayload {
   kind: "portable_export";
-  formatVersion: 1;
+  formatVersion: 2;
   schemaVersion: string;
   exportedAt: string;
   includesJournalNotice: true;
@@ -28,9 +36,31 @@ export interface PortableBundlePayload {
   };
   counts: {
     items: number;
+    focusItems: number;
+    captures: number;
+    itemLinks: number;
+    timelineEvents: number;
     files: number;
   };
   items: Array<{ id: string; kind: string; createdAt: string }>;
+  focusItems: Array<{
+    itemId: string;
+    localDate: string;
+    slot: number;
+    title: string;
+    completedAt: string | null;
+    createdAt: string;
+    updatedAt: string;
+  }>;
+  captures: Array<{
+    itemId: string;
+    body: string;
+    archivedAt: string | null;
+    createdAt: string;
+    updatedAt: string;
+  }>;
+  itemLinks: Array<{ sourceId: string; targetId: string; createdAt: string }>;
+  timelineEvents: Array<{ id: string; itemId: string; action: string; occurredAt: string }>;
   files: PortableFileManifestEntry[];
   blobsBase64: Record<string, string>;
 }
@@ -51,6 +81,10 @@ export async function createPortableExport(
   }
 
   const itemRows = await db.select().from(items);
+  const focusRows = await db.select().from(focusItems);
+  const captureRows = await db.select().from(captures);
+  const linkRows = await db.select().from(itemLinks);
+  const eventRows = await db.select().from(timelineEvents);
   const readyFileRows = await db.select().from(files).where(eq(files.state, "ready"));
 
   const fileManifest: PortableFileManifestEntry[] = [];
@@ -84,16 +118,50 @@ export async function createPortableExport(
   // Strictly exclude password_hash, sessions, secrets, staged/pending_delete files.
   const payload: PortableBundlePayload = {
     kind: "portable_export",
-    formatVersion: 1,
+    formatVersion: 2,
     schemaVersion: CURRENT_SCHEMA_VERSION,
     exportedAt: new Date().toISOString(),
     includesJournalNotice: true,
     owner: { timeZone: ownerRows[0].timeZone },
-    counts: { items: itemRows.length, files: fileManifest.length },
+    counts: {
+      items: itemRows.length,
+      focusItems: focusRows.length,
+      captures: captureRows.length,
+      itemLinks: linkRows.length,
+      timelineEvents: eventRows.length,
+      files: fileManifest.length,
+    },
     items: itemRows.map((i) => ({
       id: i.id,
       kind: i.kind,
       createdAt: i.createdAt.toISOString(),
+    })),
+    focusItems: focusRows.map((f) => ({
+      itemId: f.itemId,
+      localDate: f.localDate,
+      slot: f.slot,
+      title: f.title,
+      completedAt: f.completedAt ? f.completedAt.toISOString() : null,
+      createdAt: f.createdAt.toISOString(),
+      updatedAt: f.updatedAt.toISOString(),
+    })),
+    captures: captureRows.map((c) => ({
+      itemId: c.itemId,
+      body: c.body,
+      archivedAt: c.archivedAt ? c.archivedAt.toISOString() : null,
+      createdAt: c.createdAt.toISOString(),
+      updatedAt: c.updatedAt.toISOString(),
+    })),
+    itemLinks: linkRows.map((l) => ({
+      sourceId: l.sourceId,
+      targetId: l.targetId,
+      createdAt: l.createdAt.toISOString(),
+    })),
+    timelineEvents: eventRows.map((e) => ({
+      id: e.id,
+      itemId: e.itemId,
+      action: e.action,
+      occurredAt: e.occurredAt.toISOString(),
     })),
     files: fileManifest,
     blobsBase64,
@@ -123,10 +191,17 @@ export function readAndVerifyPortableExport(
   const encrypted = fs.readFileSync(path.resolve(archivePath));
   const decrypted = decryptEnvelope(encrypted, passphrase);
   const parsed = JSON.parse(decrypted.toString("utf8")) as PortableBundlePayload;
-  if (parsed.kind !== "portable_export" || parsed.formatVersion !== 1) {
+  if (parsed.kind !== "portable_export" || parsed.formatVersion !== 2) {
     throw new Error("不是有效的便携导出包");
   }
-  if (parsed.counts.items !== parsed.items.length || parsed.counts.files !== parsed.files.length) {
+  if (
+    parsed.counts.items !== parsed.items.length ||
+    parsed.counts.focusItems !== parsed.focusItems.length ||
+    parsed.counts.captures !== parsed.captures.length ||
+    parsed.counts.itemLinks !== parsed.itemLinks.length ||
+    parsed.counts.timelineEvents !== parsed.timelineEvents.length ||
+    parsed.counts.files !== parsed.files.length
+  ) {
     throw new Error("导出包清单计数与内容不匹配");
   }
   for (const f of parsed.files) {

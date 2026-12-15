@@ -1,103 +1,136 @@
-import { ArrowRight, Compass } from "lucide-react";
-import { useRef, useState } from "react";
+"use client";
+
+import { Archive, ArchiveRestore, ArrowRight, Compass, RefreshCw } from "lucide-react";
+import { type FormEvent, useCallback, useEffect, useRef, useState } from "react";
+import type {
+  CaptureDto,
+  FocusDto,
+  HomeSearchMatch,
+  TimelineEventDto,
+} from "@/features/home/server/types";
 import { Modal } from "@/shared/ui/modal";
 import {
-  type Activity,
-  calendarDay,
-  clockTime,
   dayLabel,
-  hasSpace,
-  type Preview,
+  formatInZone,
+  hasFocusSpace,
   type Space,
+  timelineActionColor,
+  timelineActionLabel,
 } from "./preview";
 
+const COMMON_TIMEZONES = [
+  "Asia/Shanghai",
+  "Asia/Tokyo",
+  "Asia/Singapore",
+  "Europe/London",
+  "Europe/Zurich",
+  "America/New_York",
+  "America/Los_Angeles",
+  "UTC",
+] as const;
+
 export type Panel =
-  | { kind: "timeline" | "search" | "inbox" | "about" | "scene" }
+  | { kind: "timeline" }
+  | { kind: "search" }
+  | { kind: "inbox" }
+  | { kind: "scene" }
+  | { kind: "settings" }
   | { kind: "space"; space: Space }
-  | { kind: "new"; day: string; source?: string; keepDraft?: boolean }
-  | { kind: "edit"; id: number };
+  | { kind: "newFocus"; day: string; source?: string; keepDraft?: boolean }
+  | { kind: "editFocus"; item: FocusDto }
+  | { kind: "editCapture"; capture: CaptureDto };
+
+export function ActivityList({
+  events,
+  timeZone,
+  onSelectEvent,
+  limit,
+  emptyText = "还没有动态",
+}: {
+  events: TimelineEventDto[];
+  timeZone: string;
+  onSelectEvent: (event: TimelineEventDto) => void;
+  limit?: number;
+  emptyText?: string;
+}) {
+  if (!events.length) {
+    return (
+      <div className="empty">
+        <Compass size={15} aria-hidden="true" />
+        <p>{emptyText}</p>
+      </div>
+    );
+  }
+  const rows = limit ? events.slice(0, limit) : events;
+  return (
+    <ul className="tl">
+      {rows.map((event) => {
+        const when = formatInZone(event.occurredAt, timeZone);
+        return (
+          <li
+            key={event.id}
+            style={{ "--c": timelineActionColor(event.kind, event.action) } as React.CSSProperties}
+          >
+            <span className="dot" aria-hidden="true" />
+            <button type="button" className="entry" onClick={() => onSelectEvent(event)}>
+              <span className="when">
+                {when.shortDate} {when.time}
+              </span>
+              <span className="excerpt">{event.summary}</span>
+              <span className="tag">{timelineActionLabel(event.kind, event.action)}</span>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
 
 interface OverlayProps {
   panel: Panel;
   open: (panel: Panel) => void;
   close: () => void;
-  state: Preview;
-  remove: (id: number) => void;
-  save: (text: string, day: string) => void;
-  pin: (text: string) => void;
-  clockOptions: React.ReactNode;
-  time: string;
+  timeZone: string;
   today: string;
+  time: string;
+  focusItems: FocusDto[];
+  activeCaptures: CaptureDto[];
+  archivedCaptures: CaptureDto[];
+  clockOptions: React.ReactNode;
+  onUnauthorized: () => void;
+  onOpenSource: (kind: "focus_items" | "captures", id: string) => Promise<void>;
+  onCreateFocus: (args: {
+    title: string;
+    localDate: string;
+    keepDraft?: boolean;
+  }) => Promise<{ ok: true } | { ok: false; error: string }>;
+  onUpdateFocus: (args: {
+    id: string;
+    title: string;
+    localDate: string;
+    expectedUpdatedAt: string;
+  }) => Promise<{ ok: true; item: FocusDto } | { ok: false; error: string; latest?: FocusDto }>;
+  onDeleteFocus: (id: string) => Promise<{ ok: true } | { ok: false; error: string }>;
+  onUpdateCapture: (args: {
+    id: string;
+    body?: string;
+    archived?: boolean;
+    expectedUpdatedAt: string;
+  }) => Promise<
+    { ok: true; capture: CaptureDto } | { ok: false; error: string; latest?: CaptureDto }
+  >;
+  onDeleteCapture: (id: string) => Promise<{ ok: true } | { ok: false; error: string }>;
+  onSaveTimeZone: (tz: string) => Promise<{ ok: true } | { ok: false; error: string }>;
+  onChangePassword: (args: {
+    currentPassphrase: string;
+    newPassphrase: string;
+  }) => Promise<{ ok: true } | { ok: false; error: string }>;
+  onLogout: () => Promise<void>;
 }
 
-const actionColor: Record<Activity["action"], string> = {
-  添加关注: "var(--home)",
-  完成关注: "var(--learning)",
-  重新关注: "var(--home)",
-  快速记录: "var(--journal)",
-  调整日期: "var(--research)",
-};
+export function Overlay(props: OverlayProps) {
+  const { panel, close } = props;
 
-export function ActivityList({
-  state,
-  edit,
-  limit,
-}: {
-  state: Preview;
-  edit: (id: number) => void;
-  limit?: number;
-}) {
-  if (!state.events.length)
-    return (
-      <div className="empty">
-        <Compass size={15} aria-hidden="true" />
-        <p>还没有动态</p>
-      </div>
-    );
-  const index = new Map(state.entries.map((entry) => [entry.id, entry]));
-  return (
-    <ul className="tl">
-      {state.events.slice(0, limit).map((event) => (
-        <li
-          key={`${event.time}-${event.target}-${event.action}`}
-          style={{ "--c": actionColor[event.action] } as React.CSSProperties}
-        >
-          <span className="dot" aria-hidden="true" />
-          <button type="button" className="entry" onClick={() => edit(event.target)}>
-            <span className="when">
-              {calendarDay(event.time).slice(5)} {clockTime(event.time)}
-            </span>
-            <span className="excerpt">{index.get(event.target)?.text}</span>
-            <span className="tag">{event.action}</span>
-          </button>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-export function Overlay({
-  panel,
-  open,
-  close,
-  state,
-  remove,
-  save,
-  pin,
-  clockOptions,
-  today,
-  time,
-}: OverlayProps) {
-  const entry = panel.kind === "edit" ? state.entries.find((e) => e.id === panel.id) : undefined;
-  const source = panel.kind === "new" ? panel.source : undefined;
-  const initial = entry?.text ?? source?.split(/\r?\n/)[0].slice(0, 100) ?? "";
-  const firstDate = entry?.day ?? (panel.kind === "new" ? panel.day : today);
-  const [date, setDate] = useState(firstDate);
-  const [value, setValue] = useState(initial);
-  const available = !!date && hasSpace(state.entries, date, entry?.id);
-  const [confirm, setConfirm] = useState(false);
-  const cancelButton = useRef<HTMLButtonElement>(null);
-  const edit = (id: number) => open({ kind: "edit", id });
   if (panel.kind === "space") {
     const { space } = panel;
     return (
@@ -109,165 +142,865 @@ export function Overlay({
           </div>
           <p>{space.scope}</p>
         </div>
-        <p className="hint mt-5">{space.phase} 规划中，此入口仅展示设计范围。</p>
-      </Modal>
-    );
-  }
-  if (panel.kind === "about")
-    return (
-      <Modal title="Evanthe Space" close={close}>
-        <p>
-          这是 Milestone 0
-          的本地预览。可以试用每日关注、快速记录和当前页面的动态。五个空间入口只展示规划。
-        </p>
-        <p className="mt-3">尚未启用登录或数据库。请使用测试文字，刷新或关闭页面后内容即清空。</p>
-        <p className="hint mt-5">
-          拖动速记的图钉或关注项的把手到日期上，也可以点击它们选日期。周历支持横滑和方向键，点击月份可展开月历。时间按上海时区显示。Ctrl
-          / ⌘ + K 搜索，Ctrl / ⌘ + Enter 快速记录。
-        </p>
-      </Modal>
-    );
-  if (panel.kind === "scene")
-    return (
-      <Modal title="风景时钟" close={close}>
-        <div className="scene">
-          <div className="scene-core">
-            <time dateTime={time}>
-              {time.slice(0, 2)}
-              <span>:</span>
-              {time.slice(-2)}
-            </time>
-            <p>{today && dayLabel(today)}</p>
-          </div>
-          {clockOptions}
-        </div>
-      </Modal>
-    );
-  if (panel.kind === "timeline")
-    return (
-      <Modal title="时间线" close={close}>
-        <p className="hint mb-3">仅显示本次预览中的首页动态</p>
-        <ActivityList state={state} edit={edit} />
-      </Modal>
-    );
-  if (panel.kind === "inbox" || panel.kind === "search") {
-    const search = panel.kind === "search";
-    const matches = state.entries.filter((e) =>
-      search ? e.text.toLowerCase().includes(value.trim().toLowerCase()) : e.type === "capture",
-    );
-    return (
-      <Modal title={search ? "搜索本页" : "收件箱"} close={close}>
-        {search && (
-          <input
-            aria-label="搜索本页"
-            value={value}
-            type="search"
-            placeholder="搜索关注和快速记录"
-            autoComplete="off"
-            autoCorrect="off"
-            spellCheck={false}
-            className="mb-3"
-            onChange={(e) => setValue(e.target.value)}
-          />
-        )}
-        <div className="dialog-list">
-          {matches.map((e) => (
-            <button
-              type="button"
-              key={e.id}
-              className="entry"
-              style={
-                {
-                  "--c": e.type === "focus" ? "var(--home)" : "var(--journal)",
-                } as React.CSSProperties
-              }
-              onClick={() => edit(e.id)}
-            >
-              <span className="tag">{e.type === "focus" ? "关注" : "速记"}</span>
-              <span className="excerpt">{e.text}</span>
-              <span className="when">{e.day.slice(5)}</span>
-              <ArrowRight size={14} className="entry-arrow" />
-            </button>
-          ))}
-        </div>
-        {!matches.length && (
-          <p className="muted py-6">{value ? "没有匹配内容" : "这里还没有记录"}</p>
-        )}
+        <p className="hint mt-5">{space.phase} 规划中，此入口展示设计范围与数据边界。</p>
       </Modal>
     );
   }
 
-  const isCapture = entry?.type === "capture";
-  const title = isCapture ? "快速记录" : entry ? "编辑关注" : source ? "钉到日历" : "添加关注";
-  return (
-    <Modal title={title} close={close} dirty={value !== initial || date !== firstDate || confirm}>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (confirm && entry) remove(entry.id);
-          else if (value.trim() && (isCapture || available)) save(value.trim(), date);
-          else return;
-          close();
+  if (panel.kind === "scene") {
+    return (
+      <Modal title="风景时钟" close={close}>
+        <div className="scene">
+          <div className="scene-core">
+            <time dateTime={props.time}>
+              {(props.time || "--:--").slice(0, 2)}
+              <span>:</span>
+              {(props.time || "--:--").slice(-2)}
+            </time>
+            <p>{props.today ? dayLabel(props.today) : ""}</p>
+          </div>
+          {props.clockOptions}
+        </div>
+      </Modal>
+    );
+  }
+
+  if (panel.kind === "settings") {
+    return (
+      <SettingsModal
+        timeZone={props.timeZone}
+        close={close}
+        onSaveTimeZone={props.onSaveTimeZone}
+        onChangePassword={props.onChangePassword}
+        onLogout={props.onLogout}
+      />
+    );
+  }
+
+  if (panel.kind === "inbox") {
+    return (
+      <InboxModal
+        close={close}
+        timeZone={props.timeZone}
+        activeCaptures={props.activeCaptures}
+        archivedCaptures={props.archivedCaptures}
+        onEdit={(capture) => props.open({ kind: "editCapture", capture })}
+        onToggleArchive={async (capture, archived) => {
+          await props.onUpdateCapture({
+            id: capture.id,
+            archived,
+            expectedUpdatedAt: capture.updatedAt,
+          });
         }}
-      >
+      />
+    );
+  }
+
+  if (panel.kind === "search") {
+    return (
+      <SearchModal
+        close={close}
+        onUnauthorized={props.onUnauthorized}
+        onOpenSource={props.onOpenSource}
+      />
+    );
+  }
+
+  if (panel.kind === "timeline") {
+    return (
+      <TimelineModal
+        close={close}
+        timeZone={props.timeZone}
+        onUnauthorized={props.onUnauthorized}
+        onOpenSource={props.onOpenSource}
+      />
+    );
+  }
+
+  if (panel.kind === "newFocus") {
+    return (
+      <NewFocusModal
+        close={close}
+        initialDay={panel.day}
+        source={panel.source}
+        keepDraft={panel.keepDraft}
+        focusItems={props.focusItems}
+        onCreateFocus={props.onCreateFocus}
+      />
+    );
+  }
+
+  if (panel.kind === "editFocus") {
+    return (
+      <EditFocusModal
+        close={close}
+        item={panel.item}
+        focusItems={props.focusItems}
+        onUpdateFocus={props.onUpdateFocus}
+        onDeleteFocus={props.onDeleteFocus}
+      />
+    );
+  }
+
+  return (
+    <EditCaptureModal
+      close={close}
+      capture={panel.capture}
+      today={props.today}
+      onUpdateCapture={props.onUpdateCapture}
+      onDeleteCapture={props.onDeleteCapture}
+      onPin={(text) => props.open({ kind: "newFocus", day: props.today, source: text })}
+    />
+  );
+}
+
+function SettingsModal({
+  timeZone,
+  close,
+  onSaveTimeZone,
+  onChangePassword,
+  onLogout,
+}: {
+  timeZone: string;
+  close: () => void;
+  onSaveTimeZone: (tz: string) => Promise<{ ok: true } | { ok: false; error: string }>;
+  onChangePassword: (args: {
+    currentPassphrase: string;
+    newPassphrase: string;
+  }) => Promise<{ ok: true } | { ok: false; error: string }>;
+  onLogout: () => Promise<void>;
+}) {
+  const [tzInput, setTzInput] = useState(timeZone);
+  const [savingTz, setSavingTz] = useState(false);
+  const [tzError, setTzError] = useState<string | null>(null);
+  const [currentPassphrase, setCurrentPassphrase] = useState("");
+  const [newPassphrase, setNewPassphrase] = useState("");
+  const [savingPw, setSavingPw] = useState(false);
+  const [pwError, setPwError] = useState<string | null>(null);
+
+  async function submitTz(e: FormEvent) {
+    e.preventDefault();
+    setSavingTz(true);
+    setTzError(null);
+    try {
+      const res = await onSaveTimeZone(tzInput.trim());
+      if (!res.ok) setTzError(res.error);
+    } finally {
+      setSavingTz(false);
+    }
+  }
+
+  async function submitPw(e: FormEvent) {
+    e.preventDefault();
+    setSavingPw(true);
+    setPwError(null);
+    try {
+      const res = await onChangePassword({ currentPassphrase, newPassphrase });
+      if (!res.ok) setPwError(res.error);
+    } finally {
+      setSavingPw(false);
+    }
+  }
+
+  return (
+    <Modal title="所有者设置" close={close}>
+      <form className="settings-form" onSubmit={submitTz}>
+        <label className="settings-field">
+          <span>显示时区（IANA）</span>
+          <input
+            type="text"
+            list="common-timezones"
+            aria-label="显示时区"
+            value={tzInput}
+            onChange={(e) => setTzInput(e.target.value)}
+            required
+          />
+          <datalist id="common-timezones">
+            {COMMON_TIMEZONES.map((tz) => (
+              <option key={tz} value={tz} />
+            ))}
+          </datalist>
+        </label>
+        {tzError && (
+          <p role="alert" className="error">
+            {tzError}
+          </p>
+        )}
+        <div className="settings-actions">
+          <button type="submit" className="primary" disabled={savingTz}>
+            {savingTz ? "保存中…" : "保存时区"}
+          </button>
+        </div>
+      </form>
+
+      <hr className="settings-sep" />
+
+      <form className="settings-form" onSubmit={submitPw}>
+        <div className="kicker">修改所有者口令（修改后将撤销全部会话）</div>
+        <label className="settings-field">
+          <span>当前口令</span>
+          <input
+            type="password"
+            aria-label="当前口令"
+            autoComplete="current-password"
+            value={currentPassphrase}
+            onChange={(e) => setCurrentPassphrase(e.target.value)}
+            required
+          />
+        </label>
+        <label className="settings-field">
+          <span>新口令（至少 10 位）</span>
+          <input
+            type="password"
+            aria-label="新口令"
+            autoComplete="new-password"
+            value={newPassphrase}
+            onChange={(e) => setNewPassphrase(e.target.value)}
+            required
+          />
+        </label>
+        {pwError && (
+          <p role="alert" className="error">
+            {pwError}
+          </p>
+        )}
+        <div className="settings-actions">
+          <button type="button" className="delete" onClick={() => void onLogout()}>
+            退出当前会话
+          </button>
+          <button
+            type="submit"
+            className="primary"
+            disabled={savingPw || !currentPassphrase || !newPassphrase}
+          >
+            {savingPw ? "提交中…" : "更新口令"}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function InboxModal({
+  close,
+  timeZone,
+  activeCaptures,
+  archivedCaptures,
+  onEdit,
+  onToggleArchive,
+}: {
+  close: () => void;
+  timeZone: string;
+  activeCaptures: CaptureDto[];
+  archivedCaptures: CaptureDto[];
+  onEdit: (capture: CaptureDto) => void;
+  onToggleArchive: (capture: CaptureDto, archived: boolean) => Promise<void>;
+}) {
+  const [tab, setTab] = useState<"active" | "archived">("active");
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const items = tab === "active" ? activeCaptures : archivedCaptures;
+
+  return (
+    <Modal title="收件箱" close={close}>
+      <div className="seg-tabs" role="tablist" aria-label="收件箱分类">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "active"}
+          onClick={() => setTab("active")}
+        >
+          进行中 ({activeCaptures.length})
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "archived"}
+          onClick={() => setTab("archived")}
+        >
+          已归档 ({archivedCaptures.length})
+        </button>
+      </div>
+
+      <div className="dialog-list">
+        {items.map((cap) => {
+          const when = formatInZone(cap.createdAt, timeZone);
+          return (
+            <div key={cap.id} className="inbox-row">
+              <button
+                type="button"
+                className="entry"
+                style={{ "--c": "var(--journal)" } as React.CSSProperties}
+                onClick={() => onEdit(cap)}
+              >
+                <span className="tag">{cap.archivedAt ? "已归档" : "速记"}</span>
+                <span className="excerpt">{cap.body}</span>
+                <span className="when">{when.shortDate}</span>
+                <ArrowRight size={14} className="entry-arrow" />
+              </button>
+              <button
+                type="button"
+                className="icon-btn"
+                disabled={busyId === cap.id}
+                aria-label={cap.archivedAt ? "恢复记录" : "归档记录"}
+                title={cap.archivedAt ? "恢复到收件箱" : "归档"}
+                onClick={async () => {
+                  setBusyId(cap.id);
+                  try {
+                    await onToggleArchive(cap, !cap.archivedAt);
+                  } finally {
+                    setBusyId(null);
+                  }
+                }}
+              >
+                {cap.archivedAt ? <ArchiveRestore size={15} /> : <Archive size={15} />}
+              </button>
+            </div>
+          );
+        })}
+      </div>
+
+      {!items.length && (
+        <p className="muted py-6">
+          {tab === "active" ? "收件箱里还没有未归档记录" : "还没有已归档记录"}
+        </p>
+      )}
+    </Modal>
+  );
+}
+
+function SearchModal({
+  close,
+  onUnauthorized,
+  onOpenSource,
+}: {
+  close: () => void;
+  onUnauthorized: () => void;
+  onOpenSource: (kind: "focus_items" | "captures", id: string) => Promise<void>;
+}) {
+  const [query, setQuery] = useState("");
+  const [matches, setMatches] = useState<HomeSearchMatch[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const runSearch = useCallback(
+    async (q: string, signal?: AbortSignal) => {
+      setLoading(true);
+      setError(null);
+      try {
+        const res = await fetch(`/api/home/search?q=${encodeURIComponent(q)}`, { signal });
+        if (res.status === 401) {
+          onUnauthorized();
+          return;
+        }
+        const data = (await res.json().catch(() => ({}))) as {
+          matches?: HomeSearchMatch[];
+          error?: string;
+        };
+        if (!res.ok || !data.matches) {
+          setError(data.error || "搜索请求失败");
+          return;
+        }
+        setMatches(data.matches);
+      } catch (err) {
+        if ((err as { name?: string })?.name !== "AbortError") {
+          setError("网络异常，无法加载搜索结果");
+        }
+      } finally {
+        setLoading(false);
+      }
+    },
+    [onUnauthorized],
+  );
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => {
+      void runSearch(query, controller.signal);
+    }, 120);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query, runSearch]);
+
+  return (
+    <Modal title="搜索记录" close={close}>
+      <input
+        aria-label="搜索记录"
+        value={query}
+        type="search"
+        placeholder="搜索已持久化的关注与速记…"
+        autoComplete="off"
+        autoCorrect="off"
+        spellCheck={false}
+        className="mb-3"
+        onChange={(e) => setQuery(e.target.value)}
+      />
+
+      {error && (
+        <div role="alert" className="state-banner mb-3">
+          <span>{error}</span>
+          <button type="button" className="link-btn" onClick={() => void runSearch(query)}>
+            <RefreshCw size={13} />
+            重试
+          </button>
+        </div>
+      )}
+
+      {loading && <p className="hint py-2">检索中…</p>}
+
+      {!error && (
+        <div className="dialog-list">
+          {matches.map((m) => (
+            <button
+              type="button"
+              key={`${m.kind}-${m.id}`}
+              className="entry"
+              style={
+                {
+                  "--c": m.kind === "focus_items" ? "var(--home)" : "var(--journal)",
+                } as React.CSSProperties
+              }
+              onClick={() => void onOpenSource(m.kind, m.id)}
+            >
+              <span className="tag">
+                {m.kind === "focus_items" ? (m.completed ? "已完成" : "关注") : m.archived ? "已归档" : "速记"}
+              </span>
+              <span className="excerpt">{m.text}</span>
+              <span className="when">{m.localDate.slice(5)}</span>
+              <ArrowRight size={14} className="entry-arrow" />
+            </button>
+          ))}
+        </div>
+      )}
+
+      {!loading && !error && !matches.length && (
+        <p className="muted py-6">{query.trim() ? "没有匹配内容" : "还没有已保存的记录"}</p>
+      )}
+    </Modal>
+  );
+}
+
+function TimelineModal({
+  close,
+  timeZone,
+  onUnauthorized,
+  onOpenSource,
+}: {
+  close: () => void;
+  timeZone: string;
+  onUnauthorized: () => void;
+  onOpenSource: (kind: "focus_items" | "captures", id: string) => Promise<void>;
+}) {
+  const [kindFilter, setKindFilter] = useState<"" | "focus_items" | "captures">("");
+  const [dateFilter, setDateFilter] = useState("");
+  const [events, setEvents] = useState<TimelineEventDto[]>([]);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const fetchPage = useCallback(
+    async (cursor?: string) => {
+      if (cursor) setLoadingMore(true);
+      else setLoading(true);
+      setError(null);
+      try {
+        const params = new URLSearchParams({ limit: "15" });
+        if (kindFilter) params.set("kind", kindFilter);
+        if (dateFilter) params.set("date", dateFilter);
+        if (cursor) params.set("cursor", cursor);
+        const res = await fetch(`/api/timeline?${params.toString()}`);
+        if (res.status === 401) {
+          onUnauthorized();
+          return;
+        }
+        const data = (await res.json().catch(() => ({}))) as {
+          events?: TimelineEventDto[];
+          nextCursor?: string | null;
+          error?: string;
+        };
+        if (!res.ok || !data.events) {
+          setError(data.error || "时间线加载失败");
+          return;
+        }
+        const pageEvents = data.events;
+        setEvents((prev) => (cursor ? [...prev, ...pageEvents] : pageEvents));
+        setNextCursor(data.nextCursor ?? null);
+      } catch {
+        setError("网络异常，无法读取时间线");
+      } finally {
+        setLoading(false);
+        setLoadingMore(false);
+      }
+    },
+    [kindFilter, dateFilter, onUnauthorized],
+  );
+
+  useEffect(() => {
+    void fetchPage();
+  }, [fetchPage]);
+
+  return (
+    <Modal title="时间线" close={close}>
+      <div className="tl-filters">
+        <div className="seg-tabs" role="tablist" aria-label="模块筛选">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={kindFilter === ""}
+            onClick={() => setKindFilter("")}
+          >
+            全部
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={kindFilter === "focus_items"}
+            onClick={() => setKindFilter("focus_items")}
+          >
+            每日关注
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={kindFilter === "captures"}
+            onClick={() => setKindFilter("captures")}
+          >
+            快速记录
+          </button>
+        </div>
+
+        <label className="tl-date-filter">
+          <span>日期</span>
+          <input
+            type="date"
+            aria-label="按日期筛选时间线"
+            value={dateFilter}
+            onChange={(e) => setDateFilter(e.target.value)}
+          />
+          {dateFilter && (
+            <button type="button" className="link-btn" onClick={() => setDateFilter("")}>
+              清除
+            </button>
+          )}
+        </label>
+      </div>
+
+      {error && (
+        <div role="alert" className="state-banner mb-3">
+          <span>{error}</span>
+          <button type="button" className="link-btn" onClick={() => void fetchPage()}>
+            <RefreshCw size={13} />
+            重试
+          </button>
+        </div>
+      )}
+
+      {loading ? (
+        <p className="hint py-4">加载时间线…</p>
+      ) : (
+        <>
+          <ActivityList
+            events={events}
+            timeZone={timeZone}
+            emptyText={dateFilter || kindFilter ? "当前筛选条件下没有动态" : "还没有动态"}
+            onSelectEvent={(ev) => {
+              if (ev.kind === "focus_items" || ev.kind === "captures") {
+                void onOpenSource(ev.kind, ev.itemId);
+              }
+            }}
+          />
+          {nextCursor && (
+            <div className="mt-4 flex justify-center">
+              <button
+                type="button"
+                className="btn"
+                disabled={loadingMore}
+                onClick={() => void fetchPage(nextCursor)}
+              >
+                {loadingMore ? "加载中…" : "加载更多"}
+              </button>
+            </div>
+          )}
+        </>
+      )}
+    </Modal>
+  );
+}
+
+function NewFocusModal({
+  close,
+  initialDay,
+  source,
+  keepDraft,
+  focusItems,
+  onCreateFocus,
+}: {
+  close: () => void;
+  initialDay: string;
+  source?: string;
+  keepDraft?: boolean;
+  focusItems: FocusDto[];
+  onCreateFocus: (args: {
+    title: string;
+    localDate: string;
+    keepDraft?: boolean;
+  }) => Promise<{ ok: true } | { ok: false; error: string }>;
+}) {
+  const initial = source?.split(/\r?\n/)[0].slice(0, 100) ?? "";
+  const [date, setDate] = useState(initialDay);
+  const [value, setValue] = useState(initial);
+  const [submitting, setSubmitting] = useState(false);
+  const [serverError, setServerError] = useState<string | null>(null);
+  const available = !!date && hasFocusSpace(focusItems, date);
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (!value.trim() || !available || submitting) return;
+    setSubmitting(true);
+    setServerError(null);
+    try {
+      const res = await onCreateFocus({ title: value.trim(), localDate: date, keepDraft });
+      if (res.ok) {
+        close();
+      } else {
+        setServerError(res.error);
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <Modal title={source ? "钉到日历" : "添加关注"} close={close} dirty={value !== initial || date !== initialDay}>
+      <form onSubmit={handleSubmit}>
+        <p className="hint mb-3">
+          {source
+            ? keepDraft
+              ? "原文将同步保存进收件箱，可单独修改关注标题。"
+              : "原文留在收件箱，可单独修改关注标题。"
+            : "每天最多 3 项关注，按自然日持久化保存。"}
+        </p>
+        <label className="schedule-date">
+          日期
+          <input
+            type="date"
+            value={date}
+            aria-label="日期"
+            min="0001-01-01"
+            max="9999-12-31"
+            required
+            onChange={(e) => {
+              setDate(e.target.value);
+              setServerError(null);
+            }}
+          />
+        </label>
+        {!available && (
+          <p role="alert" className="error">
+            {date ? "这天已有 3 项关注，请另选一天。" : "请先选择日期。"}
+          </p>
+        )}
+        <input
+          type="text"
+          aria-label="关注内容"
+          placeholder="写下一件重要的事"
+          maxLength={100}
+          value={value}
+          spellCheck={false}
+          autoComplete="off"
+          autoCorrect="off"
+          onChange={(e) => {
+            setValue(e.target.value);
+            setServerError(null);
+          }}
+        />
+        {serverError && (
+          <p role="alert" className="error">
+            {serverError}
+          </p>
+        )}
+        <div className="mt-5 flex items-center justify-end gap-3">
+          <button type="button" className="link-btn" onClick={close}>
+            取消
+          </button>
+          <button
+            type="submit"
+            disabled={submitting || !value.trim() || !available}
+            className="primary"
+          >
+            {submitting ? "保存中…" : "添加"}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function EditFocusModal({
+  close,
+  item,
+  focusItems,
+  onUpdateFocus,
+  onDeleteFocus,
+}: {
+  close: () => void;
+  item: FocusDto;
+  focusItems: FocusDto[];
+  onUpdateFocus: (args: {
+    id: string;
+    title: string;
+    localDate: string;
+    expectedUpdatedAt: string;
+  }) => Promise<{ ok: true; item: FocusDto } | { ok: false; error: string; latest?: FocusDto }>;
+  onDeleteFocus: (id: string) => Promise<{ ok: true } | { ok: false; error: string }>;
+}) {
+  const [base, setBase] = useState(item);
+  const [date, setDate] = useState(item.localDate);
+  const [value, setValue] = useState(item.title);
+  const [confirm, setConfirm] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [conflictLatest, setConflictLatest] = useState<FocusDto | null>(null);
+  const cancelButton = useRef<HTMLButtonElement>(null);
+  const available = !!date && hasFocusSpace(focusItems, date, base.id);
+
+  async function save(expectedUpdatedAt: string) {
+    setSubmitting(true);
+    setError(null);
+    try {
+      const res = await onUpdateFocus({
+        id: base.id,
+        title: value.trim(),
+        localDate: date,
+        expectedUpdatedAt,
+      });
+      if (res.ok) {
+        close();
+        return;
+      }
+      setError(res.error);
+      if (res.latest) {
+        setConflictLatest(res.latest);
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (submitting) return;
+    if (confirm) {
+      setSubmitting(true);
+      setError(null);
+      try {
+        const res = await onDeleteFocus(base.id);
+        if (res.ok) close();
+        else setError(res.error);
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+    if (!value.trim() || !available) return;
+    await save(base.updatedAt);
+  }
+
+  return (
+    <Modal
+      title="编辑关注"
+      close={close}
+      dirty={value !== base.title || date !== base.localDate || confirm}
+    >
+      <form onSubmit={handleSubmit}>
         {confirm ? (
-          <p>删除后，相关的预览动态也会一并移除。此操作无法撤销。</p>
+          <p>删除后，关联的时间线动态也会一并移除。此操作无法撤销。</p>
         ) : (
           <>
-            <p className="hint mb-3">
-              {source
-                ? panel.kind === "new" && panel.keepDraft
-                  ? "原文将同时放进临时收件箱，可单独修改关注标题。"
-                  : "原文留在收件箱，可单独修改关注标题。"
-                : "本地预览，刷新后清空"}
-            </p>
-            {!isCapture && (
-              <label className="schedule-date">
-                日期
-                <input
-                  type="date"
-                  value={date}
-                  aria-label="日期"
-                  min="0001-01-01"
-                  max="9999-12-31"
-                  required
-                  onChange={(e) => setDate(e.target.value)}
-                />
-              </label>
-            )}
-            {!isCapture && !available && (
+            <label className="schedule-date">
+              日期
+              <input
+                type="date"
+                value={date}
+                aria-label="日期"
+                min="0001-01-01"
+                max="9999-12-31"
+                required
+                onChange={(e) => {
+                  setDate(e.target.value);
+                  setError(null);
+                }}
+              />
+            </label>
+            {!available && (
               <p role="alert" className="error">
                 {date ? "这天已有 3 项关注，请另选一天。" : "请先选择日期。"}
               </p>
             )}
-            {isCapture ? (
-              <textarea
-                aria-label="记录内容"
-                rows={6}
-                maxLength={2000}
-                value={value}
-                autoComplete="off"
-                autoCorrect="off"
-                spellCheck={false}
-                onChange={(e) => setValue(e.target.value)}
-              />
-            ) : (
-              <input
-                type="text"
-                aria-label="关注内容"
-                placeholder="写下一件重要的事"
-                maxLength={100}
-                value={value}
-                spellCheck={false}
-                autoComplete="off"
-                autoCorrect="off"
-                onChange={(e) => setValue(e.target.value)}
-              />
-            )}
+            <input
+              type="text"
+              aria-label="关注内容"
+              placeholder="写下一件重要的事"
+              maxLength={100}
+              value={value}
+              spellCheck={false}
+              autoComplete="off"
+              autoCorrect="off"
+              onChange={(e) => {
+                setValue(e.target.value);
+                setError(null);
+              }}
+            />
           </>
         )}
+
+        {error && (
+          <p role="alert" className="error">
+            {error}
+          </p>
+        )}
+
+        {conflictLatest && !confirm && (
+          <div role="alert" className="conflict-box">
+            <div className="kicker">检测到并发修改 · 你的草稿已保留</div>
+            <p className="conflict-latest">
+              服务器最新内容：{conflictLatest.title}（{conflictLatest.localDate}）
+            </p>
+            <div className="conflict-actions">
+              <button
+                type="button"
+                className="link-btn"
+                onClick={() => {
+                  setBase(conflictLatest);
+                  setValue(conflictLatest.title);
+                  setDate(conflictLatest.localDate);
+                  setConflictLatest(null);
+                  setError(null);
+                }}
+              >
+                载入最新版本
+              </button>
+              <button
+                type="button"
+                className="primary"
+                disabled={submitting || !value.trim() || !available}
+                onClick={() => {
+                  const latestUpdatedAt = conflictLatest.updatedAt;
+                  setBase(conflictLatest);
+                  setConflictLatest(null);
+                  void save(latestUpdatedAt);
+                }}
+              >
+                以当前内容覆盖保存
+              </button>
+            </div>
+          </div>
+        )}
+
         <div className="mt-5 flex items-center justify-end gap-3">
-          {entry && !confirm && (
+          {!confirm && (
             <button
               type="button"
               className="delete mr-auto"
@@ -287,13 +1020,201 @@ export function Overlay({
           >
             取消
           </button>
-          {isCapture && !confirm && (
+          <button
+            type="submit"
+            formNoValidate={confirm}
+            disabled={submitting || (!confirm && (!value.trim() || !available))}
+            className="primary"
+          >
+            {confirm ? "确认删除" : submitting ? "保存中…" : "保存"}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function EditCaptureModal({
+  close,
+  capture,
+  today,
+  onUpdateCapture,
+  onDeleteCapture,
+  onPin,
+}: {
+  close: () => void;
+  capture: CaptureDto;
+  today: string;
+  onUpdateCapture: (args: {
+    id: string;
+    body?: string;
+    archived?: boolean;
+    expectedUpdatedAt: string;
+  }) => Promise<
+    { ok: true; capture: CaptureDto } | { ok: false; error: string; latest?: CaptureDto }
+  >;
+  onDeleteCapture: (id: string) => Promise<{ ok: true } | { ok: false; error: string }>;
+  onPin: (text: string) => void;
+}) {
+  const [base, setBase] = useState(capture);
+  const [value, setValue] = useState(capture.body);
+  const [confirm, setConfirm] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [conflictLatest, setConflictLatest] = useState<CaptureDto | null>(null);
+  const cancelButton = useRef<HTMLButtonElement>(null);
+
+  async function save(expectedUpdatedAt: string, archived?: boolean) {
+    setSubmitting(true);
+    setError(null);
+    try {
+      const res = await onUpdateCapture({
+        id: base.id,
+        body: archived === undefined ? value.trim() : undefined,
+        archived,
+        expectedUpdatedAt,
+      });
+      if (res.ok) {
+        if (archived !== undefined) {
+          setBase(res.capture);
+          setConflictLatest(null);
+        } else {
+          close();
+        }
+        return;
+      }
+      setError(res.error);
+      if (res.latest) {
+        setConflictLatest(res.latest);
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleSubmit(e: FormEvent) {
+    e.preventDefault();
+    if (submitting) return;
+    if (confirm) {
+      setSubmitting(true);
+      setError(null);
+      try {
+        const res = await onDeleteCapture(base.id);
+        if (res.ok) close();
+        else setError(res.error);
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+    if (!value.trim()) return;
+    await save(base.updatedAt);
+  }
+
+  return (
+    <Modal title="快速记录" close={close} dirty={value !== base.body || confirm}>
+      <form onSubmit={handleSubmit}>
+        {confirm ? (
+          <p>删除后，关联的时间线动态也会一并移除。此操作无法撤销。</p>
+        ) : (
+          <>
+            <p className="hint mb-3">
+              状态：{base.archivedAt ? "已归档" : "进行中"} · 创建于 {today ? base.createdAt.slice(0, 10) : ""}
+            </p>
+            <textarea
+              aria-label="记录内容"
+              rows={6}
+              maxLength={2000}
+              value={value}
+              autoComplete="off"
+              autoCorrect="off"
+              spellCheck={false}
+              onChange={(e) => {
+                setValue(e.target.value);
+                setError(null);
+              }}
+            />
+          </>
+        )}
+
+        {error && (
+          <p role="alert" className="error">
+            {error}
+          </p>
+        )}
+
+        {conflictLatest && !confirm && (
+          <div role="alert" className="conflict-box">
+            <div className="kicker">检测到并发修改 · 你的草稿已保留</div>
+            <p className="conflict-latest">服务器最新内容：{conflictLatest.body}</p>
+            <div className="conflict-actions">
+              <button
+                type="button"
+                className="link-btn"
+                onClick={() => {
+                  setBase(conflictLatest);
+                  setValue(conflictLatest.body);
+                  setConflictLatest(null);
+                  setError(null);
+                }}
+              >
+                载入最新版本
+              </button>
+              <button
+                type="button"
+                className="primary"
+                disabled={submitting || !value.trim()}
+                onClick={() => {
+                  const latestUpdatedAt = conflictLatest.updatedAt;
+                  setBase(conflictLatest);
+                  setConflictLatest(null);
+                  void save(latestUpdatedAt);
+                }}
+              >
+                以当前内容覆盖保存
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div className="mt-5 flex flex-wrap items-center justify-end gap-3">
+          {!confirm && (
+            <button
+              type="button"
+              className="delete mr-auto"
+              onClick={() => {
+                cancelButton.current?.focus();
+                setConfirm(true);
+              }}
+            >
+              删除
+            </button>
+          )}
+          <button
+            ref={cancelButton}
+            type="button"
+            className="link-btn"
+            onClick={() => (confirm ? setConfirm(false) : close())}
+          >
+            取消
+          </button>
+          {!confirm && (
             <button
               type="button"
               className="link-btn"
-              disabled={value !== initial}
+              disabled={submitting}
+              onClick={() => void save(base.updatedAt, !base.archivedAt)}
+            >
+              {base.archivedAt ? "恢复" : "归档"}
+            </button>
+          )}
+          {!confirm && (
+            <button
+              type="button"
+              className="link-btn"
+              disabled={value !== base.body}
               title="修改后请先保存"
-              onClick={() => pin(value)}
+              onClick={() => onPin(value)}
             >
               钉到日历
             </button>
@@ -301,10 +1222,10 @@ export function Overlay({
           <button
             type="submit"
             formNoValidate={confirm}
-            disabled={!confirm && (!value.trim() || (!isCapture && !available))}
+            disabled={submitting || (!confirm && !value.trim())}
             className="primary"
           >
-            {confirm ? "确认删除" : entry ? "保存" : "添加"}
+            {confirm ? "确认删除" : submitting ? "保存中…" : "保存"}
           </button>
         </div>
       </form>

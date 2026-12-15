@@ -20,7 +20,7 @@ test("匿名访问被隔离到登录页，未授权接口与跨站写入均被�
     return route.abort();
   });
 
-  // Unauthenticated GET / redirects to /login with no preview content leaked
+  // Unauthenticated GET / redirects to /login with no workspace data leaked
   await page.goto("/");
   await expect(page).toHaveURL(/\/login$/);
   await expect(page.getByRole("heading", { name: /Evanthe Space/ })).toBeVisible();
@@ -28,9 +28,11 @@ test("匿名访问被隔离到登录页，未授权接口与跨站写入均被�
   await checkWidth(page);
 
   // Anonymous API access returns 401 + private, no-store
-  const unauthSettings = await request.get("/api/owner/settings");
-  expect(unauthSettings.status()).toBe(401);
-  expect(unauthSettings.headers()["cache-control"]).toContain("no-store");
+  for (const endpoint of ["/api/owner/settings", "/api/home/overview", "/api/timeline"]) {
+    const res = await request.get(endpoint);
+    expect(res.status()).toBe(401);
+    expect(res.headers()["cache-control"]).toContain("no-store");
+  }
 
   // Cross-origin login POST is rejected with 403
   const csrfAttempt = await request.post("/api/auth/login", {
@@ -47,13 +49,13 @@ test("匿名访问被隔离到登录页，未授权接口与跨站写入均被�
   expect(unexpected).toEqual([]);
 });
 
-test("所有者登录进入正式空白首页，更新时区持久化，退出后拒绝再访问", async ({ page }) => {
+test("所有者登录进入首页，更新时区持久化，退出后拒绝再访问", async ({ page }) => {
   await page.goto("/login");
   await page.getByLabel("所有者口令").fill(TEST_PASSPHRASE);
   await page.getByRole("button", { name: "进入空间" }).click();
 
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByText("正式空白态")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "今日关注" })).toBeVisible();
   await expect(page.locator(".m1-tz-label")).toHaveText("Asia/Shanghai");
   await checkWidth(page);
 

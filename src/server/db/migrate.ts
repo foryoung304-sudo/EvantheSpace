@@ -13,7 +13,7 @@ interface MigrationJournal {
   entries: MigrationEntry[];
 }
 
-export const CURRENT_SCHEMA_VERSION = "0000_m1_core";
+export const CURRENT_SCHEMA_VERSION = "0001_m2_home_timeline";
 
 export function resolveMigrationsDir(): string {
   return path.resolve(process.cwd(), "drizzle");

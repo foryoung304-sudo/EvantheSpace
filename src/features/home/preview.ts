@@ -1,3 +1,6 @@
+import type { FocusDto } from "@/features/home/server/types";
+import type { ItemKind, TimelineAction } from "@/server/db/schema";
+
 export const spaces = [
   {
     key: "tools",
@@ -38,92 +41,47 @@ export const spaces = [
 ] as const;
 
 export type Space = (typeof spaces)[number];
-export type Entry = {
-  id: number;
-  text: string;
-  day: string;
-} & ({ type: "focus"; done: boolean } | { type: "capture" });
-export type Activity = {
-  target: number;
-  action: "添加关注" | "完成关注" | "重新关注" | "快速记录" | "调整日期";
-  time: number;
-};
-
-export type Preview = { entries: Entry[]; events: Activity[] };
 export const MAX_FOCUS = 3;
-type Change =
-  | { kind: "add"; entry: Entry }
-  | { kind: "toggle" | "remove"; id: number }
-  | { kind: "edit"; id: number; text: string; day?: string };
 
-export function hasSpace(entries: Entry[], day: string, except?: number) {
-  return (
-    entries.filter((e) => e.type === "focus" && e.day === day && e.id !== except).length < MAX_FOCUS
-  );
-}
-
-export function updatePreview(state: Preview, change: Change & { time: number }): Preview {
-  const { entries, events } = state;
-  if (change.kind === "remove") {
-    return {
-      entries: entries.filter((e) => e.id !== change.id),
-      events: events.filter((e) => e.target !== change.id),
-    };
+export function timelineActionLabel(kind: ItemKind, action: TimelineAction): string {
+  if (action === "created") {
+    if (kind === "focus_items") return "添加关注";
+    if (kind === "captures") return "快速记录";
+    return "新建记录";
   }
-  if (change.kind === "add") {
-    const entry = change.entry;
-    if (entry.type === "focus" && !hasSpace(entries, entry.day)) return state;
-    return {
-      entries: [entry, ...entries],
-      events: [
-        {
-          target: entry.id,
-          time: change.time,
-          action: entry.type === "capture" ? "快速记录" : "添加关注",
-        },
-        ...events,
-      ],
-    };
-  }
-  const current = entries.find((e) => e.id === change.id);
-  if (!current) return state;
-  if (change.kind === "edit") {
-    const day = current.type === "focus" && change.day ? change.day : current.day;
-    const moved = day !== current.day;
-    if (moved && !hasSpace(entries, day)) return state;
-    return {
-      entries: entries.map((e) => (e === current ? { ...e, text: change.text, day } : e)),
-      events: moved
-        ? [{ target: current.id, time: change.time, action: "调整日期" }, ...events]
-        : events,
-    };
-  }
-  if (current.type !== "focus") return state;
-  return {
-    entries: entries.map((e) => (e === current ? { ...current, done: !current.done } : e)),
-    events: [
-      { target: current.id, action: current.done ? "重新关注" : "完成关注", time: change.time },
-      ...events,
-    ],
+  const map: Record<Exclude<TimelineAction, "created">, string> = {
+    completed: "完成关注",
+    reopened: "重新关注",
+    archived: "归档速记",
+    restored: "恢复速记",
+    running: "运行中",
+    succeeded: "运行成功",
+    failed: "运行失败",
+    cancelled: "已取消",
   };
+  return map[action];
 }
 
-// Use UTC arithmetic only on calendar keys. This keeps the week independent of device time zone.
-const zone = "Asia/Shanghai";
-const calendar = new Intl.DateTimeFormat("sv-SE", { timeZone: zone, dateStyle: "short" });
-const clock = new Intl.DateTimeFormat("en-GB", {
-  timeZone: zone,
-  hour: "2-digit",
-  minute: "2-digit",
-  hourCycle: "h23",
-});
-export const calendarDay = (time: number) => calendar.format(time);
-export const clockTime = (time: number) => clock.format(time);
+export function timelineActionColor(kind: ItemKind, action: TimelineAction): string {
+  if (action === "completed" || action === "succeeded") return "var(--learning)";
+  if (action === "archived" || action === "cancelled") return "var(--muted)";
+  if (action === "restored") return "var(--toolbox)";
+  if (action === "failed") return "var(--projects)";
+  if (action === "running") return "var(--research)";
+  if (kind === "captures") return "var(--journal)";
+  return "var(--home)";
+}
+
+export function hasFocusSpace(focusItems: FocusDto[], day: string, exceptId?: string) {
+  return focusItems.filter((item) => item.localDate === day && item.id !== exceptId).length < MAX_FOCUS;
+}
+
 export const weekdays = ["日", "一", "二", "三", "四", "五", "六"];
-export const weekday = (day: string) => new Date(day).getUTCDay();
+
+export const weekday = (day: string) => new Date(`${day}T00:00:00Z`).getUTCDay();
 
 export function shift(day: string, count: number) {
-  return new Date(Date.parse(day) + count * 86400000).toISOString().slice(0, 10);
+  return new Date(Date.parse(`${day}T00:00:00Z`) + count * 86400000).toISOString().slice(0, 10);
 }
 
 export function weekOf(day: string) {
@@ -134,4 +92,33 @@ export function weekOf(day: string) {
 export function dayLabel(day: string) {
   const [year, month, date] = day.split("-").map(Number);
   return `${year}年${month}月${date}日`;
+}
+
+export function formatInZone(input: number | string | Date, timeZone: string) {
+  const value = typeof input === "string" ? new Date(input) : input;
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    })
+      .formatToParts(value)
+      .map((p) => [p.type, p.value]),
+  );
+  const y = Number(parts.year);
+  const m = Number(parts.month);
+  const d = Number(parts.day);
+  const isoDay = `${parts.year}-${parts.month}-${parts.day}`;
+  const wd = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  return {
+    isoDay,
+    dateText: `${y}年${m}月${d}日`,
+    shortDate: `${parts.month}-${parts.day}`,
+    weekName: `周${weekdays[wd]}`,
+    time: `${parts.hour}:${parts.minute}`,
+  };
 }

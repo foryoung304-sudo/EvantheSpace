@@ -5,7 +5,7 @@ const executablePath = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH;
 
 export default defineConfig({
   testDir: "./tests",
-  testMatch: ["m1-e2e.spec.ts"],
+  testMatch: ["m*-e2e.spec.ts"],
   workers: 1,
   webServer: {
     command: "node tests/m1-e2e-server.mjs",

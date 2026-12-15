@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { type PointerEvent, useEffect, useRef, useState } from "react";
 
-export type Paper = { id?: number; text: string };
+export type Paper = { id?: string; text: string };
 type Tracking = { pointer: number; x: number; y: number; paper: Paper; active: boolean };
 
 // Both the task handle and the note pin can be picked up. Only the handle

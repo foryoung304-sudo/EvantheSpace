@@ -29,12 +29,12 @@ describe("M1.1 & M1.2 — Migrations, single-owner concurrency, and session life
     const handle = await createDatabaseHandle("pglite://memory");
     try {
       const first = await applyMigrations(handle);
-      expect(first.applied).toEqual(["0000_m1_core"]);
+      expect(first.applied).toEqual(["0000_m1_core", "0001_m2_home_timeline"]);
       expect(first.skipped).toEqual([]);
 
       const second = await applyMigrations(handle);
       expect(second.applied).toEqual([]);
-      expect(second.skipped).toEqual(["0000_m1_core"]);
+      expect(second.skipped).toEqual(["0000_m1_core", "0001_m2_home_timeline"]);
     } finally {
       await handle.close();
     }
