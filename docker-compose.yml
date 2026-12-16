@@ -10,7 +10,7 @@ services:
     secrets:
       - db_password
     volumes:
-      - pg_data:/var/lib/postgresql/data
+      - pg_data:/var/lib/postgresql
     networks:
       - internal
     # Database port is intentionally NOT published to the host.
@@ -36,6 +36,7 @@ services:
       DATABASE_URL_FILE: /run/secrets/app_database_url
       PRIVATE_STORAGE_DIR: /var/lib/evanthe-space/files
       APP_ORIGIN: "${APP_ORIGIN:?APP_ORIGIN must be set to your HTTPS origin}"
+      ALLOW_INSECURE_LOCAL_COOKIE: "${ALLOW_INSECURE_LOCAL_COOKIE:-0}"
     secrets:
       - app_database_url
     volumes:
@@ -44,6 +45,7 @@ services:
       # Loopback only; expose remotely only via host TLS reverse proxy + private VPN.
       - "127.0.0.1:3000:3000"
     networks:
+      - edge
       - internal
     read_only: true
     tmpfs:
@@ -52,6 +54,7 @@ services:
       - no-new-privileges:true
 
 networks:
+  edge:
   internal:
     internal: true
 

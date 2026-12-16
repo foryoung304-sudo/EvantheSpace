@@ -54,18 +54,14 @@ export async function applyMigrations(
       continue;
     }
 
-    await handle.execSql("BEGIN;");
-    try {
-      await handle.execSql(sqlText);
-      await handle.db.execute(
-        sql`INSERT INTO "_evanthe_migrations" ("tag", "sha256") VALUES (${entry.tag}, ${checksum})`,
-      );
-      await handle.execSql("COMMIT;");
-      applied.push(entry.tag);
-    } catch (error) {
-      await handle.execSql("ROLLBACK;");
-      throw error;
-    }
+    await handle.runRawTransaction(async (tx) => {
+      await tx.execSql(sqlText);
+      await tx.query('INSERT INTO "_evanthe_migrations" ("tag", "sha256") VALUES ($1, $2)', [
+        entry.tag,
+        checksum,
+      ]);
+    });
+    applied.push(entry.tag);
   }
 
   return { applied, skipped };

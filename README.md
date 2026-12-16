@@ -31,6 +31,19 @@ npm run start
 
 打开 [http://127.0.0.1:3000/](http://127.0.0.1:3000/)（未登录自动跳转 `/login`）。
 
+## Docker Compose 部署（PostgreSQL 19.0）
+
+已在真实 Docker Engine 29.10.2 + Docker Compose v5.8.1 + `postgres:19.0-bookworm` 上完成全栈实测（`db` 仅挂内部隔离网 `internal` 且零宿主机端口，`web` 以 `read_only: true` + `no-new-privileges:true` 仅绑定 `127.0.0.1:3000`，`pg_data` 挂载至 PG19 数据目录 `/var/lib/postgresql`）：
+
+1. 在**仓库外**准备密钥目录（例如 `../evanthe-secrets`），写入 `db_password.txt` 与 `app_database_url.txt`（不含换行或仅标准密码/连接串）。
+2. 启动容器并执行迁移与初始化（本机非 HTTPS 演练时显式设置 `ALLOW_INSECURE_LOCAL_COOKIE=1`，生产 HTTPS 禁止开启）：
+
+```sh
+EVANTHE_SECRETS_DIR=../evanthe-secrets APP_ORIGIN=https://your-private-host docker compose up -d --build
+docker compose exec web node scripts/cli.mjs migrate
+docker compose exec web node scripts/cli.mjs init-owner --tz Asia/Shanghai
+```
+
 ## 主机维护命令
 
 ```sh

@@ -9,9 +9,15 @@ import * as schema from "./schema";
 
 export type AppDatabase = NodePgDatabase<typeof schema>;
 
+export interface RawSqlClient {
+  execSql: (sqlText: string) => Promise<void>;
+  query: (sqlText: string, params?: unknown[]) => Promise<void>;
+}
+
 export interface DatabaseHandle {
   db: AppDatabase;
   execSql: (sqlText: string) => Promise<void>;
+  runRawTransaction: (fn: (client: RawSqlClient) => Promise<void>) => Promise<void>;
   close: () => Promise<void>;
   driver: "pg" | "pglite";
 }
@@ -35,6 +41,23 @@ async function openPglite(rawUrl: string): Promise<DatabaseHandle> {
     driver: "pglite",
     async execSql(sqlText: string) {
       await client.exec(sqlText);
+    },
+    async runRawTransaction(fn) {
+      await client.exec("BEGIN;");
+      try {
+        await fn({
+          async execSql(sqlText) {
+            await client.exec(sqlText);
+          },
+          async query(sqlText, params) {
+            await client.query(sqlText, params);
+          },
+        });
+        await client.exec("COMMIT;");
+      } catch (error) {
+        await client.exec("ROLLBACK;");
+        throw error;
+      }
     },
     async close() {
       await client.close();
@@ -60,6 +83,28 @@ async function openPostgres(rawUrl: string): Promise<DatabaseHandle> {
       const client = await pool.connect();
       try {
         await client.query(sqlText);
+      } finally {
+        client.release();
+      }
+    },
+    async runRawTransaction(fn) {
+      const client = await pool.connect();
+      try {
+        await client.query("BEGIN");
+        try {
+          await fn({
+            async execSql(sqlText) {
+              await client.query(sqlText);
+            },
+            async query(sqlText, params) {
+              await client.query(sqlText, params);
+            },
+          });
+          await client.query("COMMIT");
+        } catch (error) {
+          await client.query("ROLLBACK");
+          throw error;
+        }
       } finally {
         client.release();
       }
