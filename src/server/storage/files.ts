@@ -22,6 +22,7 @@ export const ALLOWED_MEDIA_TYPES = new Set([
   "image/jpeg",
   "image/webp",
   "image/avif",
+  "image/gif",
   "video/mp4",
   "video/webm",
   "video/quicktime",
@@ -37,6 +38,7 @@ export const INLINE_PREVIEW_TYPES = new Set([
   "image/jpeg",
   "image/webp",
   "image/avif",
+  "image/gif",
   "video/mp4",
   "video/webm",
   "video/quicktime",
@@ -50,6 +52,7 @@ export const JOURNAL_MEDIA_TYPES = new Set([
   "image/jpeg",
   "image/webp",
   "image/avif",
+  "image/gif",
   "video/mp4",
   "video/webm",
   "video/quicktime",
@@ -68,6 +71,7 @@ const EXT_TO_MEDIA_TYPE: Record<string, string> = {
   ".jpeg": "image/jpeg",
   ".webp": "image/webp",
   ".avif": "image/avif",
+  ".gif": "image/gif",
   ".mp4": "video/mp4",
   ".m4v": "video/mp4",
   ".mov": "video/quicktime",
@@ -147,11 +151,67 @@ export function sanitizeDisplayFilename(raw: string): string {
   return safe || "attachment";
 }
 
+const PNG_SIG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+
+/**
+ * Sniffs true binary media type purely from magic bytes (never trusting file extensions).
+ * Handles real-world cases like wallpaper sites saving JPEG/WebP bytes with a `.png` extension,
+ * while still strictly rejecting scripts/HTML/executables masquerading as images.
+ */
+function sniffBinaryMediaType(bytes: Buffer): string | null {
+  if (bytes.length >= 8 && bytes.subarray(0, 8).equals(PNG_SIG)) {
+    return "image/png";
+  }
+  if (bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return "image/jpeg";
+  }
+  if (
+    bytes.length >= 12 &&
+    bytes.subarray(0, 4).toString("ascii") === "RIFF" &&
+    bytes.subarray(8, 12).toString("ascii") === "WEBP"
+  ) {
+    return "image/webp";
+  }
+  if (bytes.length >= 6) {
+    const gifHdr = bytes.subarray(0, 6).toString("ascii");
+    if (gifHdr === "GIF87a" || gifHdr === "GIF89a") {
+      return "image/gif";
+    }
+  }
+  if (bytes.length >= 5 && bytes.subarray(0, 5).toString("ascii") === "%PDF-") {
+    return "application/pdf";
+  }
+  if (
+    bytes.length >= 4 &&
+    bytes[0] === 0x1a &&
+    bytes[1] === 0x45 &&
+    bytes[2] === 0xdf &&
+    bytes[3] === 0xa3
+  ) {
+    return "video/webm";
+  }
+  const brands = readIsoBmffBrands(bytes);
+  if (brands.length > 0) {
+    if (brands.some((b) => AVIF_BRANDS.has(b))) return "image/avif";
+    if (brands.some((b) => VIDEO_ISOBMFF_BRANDS.has(b))) {
+      return brands[0] === "qt  " ? "video/quicktime" : "video/mp4";
+    }
+  }
+  return null;
+}
+
 export function detectAllowedMediaType(
   declared: string,
   bytes: Buffer,
   originalName?: string,
 ): string | null {
+  // 1. Trust verified binary magic signatures first so misnamed images (e.g. JPEG saved as .png)
+  //    are stored with their true Content-Type and work reliably with X-Content-Type-Options: nosniff.
+  const sniffed = sniffBinaryMediaType(bytes);
+  if (sniffed) {
+    return ALLOWED_MEDIA_TYPES.has(sniffed) ? sniffed : null;
+  }
+
   let normalized = (declared || "").split(";")[0].trim().toLowerCase();
   if ((!normalized || normalized === "application/octet-stream") && originalName) {
     const ext = path.extname(originalName).toLowerCase();
@@ -159,49 +219,16 @@ export function detectAllowedMediaType(
   }
   if (!ALLOWED_MEDIA_TYPES.has(normalized)) return null;
 
-  if (normalized === "image/png") {
-    const pngSig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
-    return bytes.length >= 8 && bytes.subarray(0, 8).equals(pngSig) ? normalized : null;
+  if (normalized === "video/quicktime" && looksLikeQuickTimeContainer(bytes)) {
+    return normalized;
   }
-  if (normalized === "image/jpeg") {
-    return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
-      ? normalized
-      : null;
-  }
-  if (normalized === "image/webp") {
-    return bytes.length >= 12 &&
-      bytes.subarray(0, 4).toString("ascii") === "RIFF" &&
-      bytes.subarray(8, 12).toString("ascii") === "WEBP"
-      ? normalized
-      : null;
-  }
-  if (normalized === "image/avif") {
-    const brands = readIsoBmffBrands(bytes);
-    return brands.some((b) => AVIF_BRANDS.has(b)) ? normalized : null;
-  }
-  if (normalized === "video/mp4" || normalized === "video/quicktime") {
-    const brands = readIsoBmffBrands(bytes);
-    if (brands.length > 0) {
-      return brands.some((b) => VIDEO_ISOBMFF_BRANDS.has(b)) ? normalized : null;
-    }
-    if (normalized === "video/quicktime" && looksLikeQuickTimeContainer(bytes)) {
-      return normalized;
-    }
+  // Binary formats that failed magic-byte sniffing above must be rejected.
+  if (
+    normalized.startsWith("image/") ||
+    normalized.startsWith("video/") ||
+    normalized === "application/pdf"
+  ) {
     return null;
-  }
-  if (normalized === "video/webm") {
-    return bytes.length >= 4 &&
-      bytes[0] === 0x1a &&
-      bytes[1] === 0x45 &&
-      bytes[2] === 0xdf &&
-      bytes[3] === 0xa3
-      ? normalized
-      : null;
-  }
-  if (normalized === "application/pdf") {
-    return bytes.length >= 5 && bytes.subarray(0, 5).toString("ascii") === "%PDF-"
-      ? normalized
-      : null;
   }
   // Text / Markdown / CSV / JSON: reject NUL bytes to avoid binary masquerading.
   if (bytes.includes(0)) return null;

@@ -45,7 +45,7 @@ type JournalTab = "diary" | "idea" | "letter" | "gallery";
 type GalleryFilter = "all" | "photo" | "video";
 
 const JOURNAL_MEDIA_ACCEPT =
-  "image/png,image/jpeg,image/webp,image/avif,video/mp4,video/webm,video/quicktime,.mov,.m4v,.mp4,.webm,.avif";
+  "image/png,image/jpeg,image/webp,image/avif,image/gif,video/mp4,video/webm,video/quicktime,.mov,.m4v,.mp4,.webm,.avif,.gif";
 
 function isVideoMime(mediaType: string): boolean {
   return mediaType.startsWith("video/");
@@ -1004,6 +1004,7 @@ function DiaryEditorModal({
   const [musicArtist, setMusicArtist] = useState(entry?.musicArtist ?? "");
   const [body, setBody] = useState(entry?.body ?? "");
   const [pendingMedia, setPendingMedia] = useState<File[]>([]);
+  const [savedEntry, setSavedEntry] = useState<JournalEntryDto | null>(entry);
   const [busy, setBusy] = useState(false);
   const [statusText, setStatusText] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -1015,10 +1016,11 @@ function DiaryEditorModal({
     setStatusText("保存日记…");
     setError(null);
     try {
-      const url = entry
-        ? `/api/journal/entries/${encodeURIComponent(entry.id)}`
+      const target = savedEntry;
+      const url = target
+        ? `/api/journal/entries/${encodeURIComponent(target.id)}`
         : "/api/journal/entries";
-      const method = entry ? "PATCH" : "POST";
+      const method = target ? "PATCH" : "POST";
       const res = await fetch(url, {
         method,
         headers: { "Content-Type": "application/json" },
@@ -1029,7 +1031,7 @@ function DiaryEditorModal({
           mood: mood.trim() || null,
           musicTitle: musicTitle.trim() || null,
           musicArtist: musicArtist.trim() || null,
-          expectedUpdatedAt: entry?.updatedAt,
+          expectedUpdatedAt: target?.updatedAt,
         }),
       });
       if (res.status === 401) {
@@ -1044,8 +1046,10 @@ function DiaryEditorModal({
         setError(data.error || "保存日记失败");
         return;
       }
+      setSavedEntry(data.entry);
       if (pendingMedia.length > 0) {
         const failed: string[] = [];
+        const remaining: File[] = [];
         for (let i = 0; i < pendingMedia.length; i++) {
           const f = pendingMedia[i];
           setStatusText(`校验上传媒体 ${i + 1}/${pendingMedia.length}…`);
@@ -1060,8 +1064,10 @@ function DiaryEditorModal({
           if (!up.ok) {
             const upData = (await up.json().catch(() => ({}))) as { error?: string };
             failed.push(`${f.name}(${upData.error || "失败"})`);
+            remaining.push(f);
           }
         }
+        setPendingMedia(remaining);
         if (failed.length > 0) {
           await onSaved(data.entry);
           setError(`日记已保存，但部分照片/视频未上传：${failed.join("、")}`);

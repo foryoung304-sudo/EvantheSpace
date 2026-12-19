@@ -202,6 +202,27 @@ describe("PDF attachments, Journal photography/video Range streaming, and local 
       expect(pdfBlocked.ok).toBe(false);
       if (!pdfBlocked.ok) expect(pdfBlocked.status).toBe(415);
 
+      // Reject PDF even when misnamed as .png in Journal
+      const pdfAsPng = await store.stageAndAttachJournalPhoto(handle.db, {
+        journalEntryId: diaryRes.entry.id,
+        originalName: "disguised.png",
+        mediaType: "image/png",
+        bytes: SYNTHETIC_PDF,
+      });
+      expect(pdfAsPng.ok).toBe(false);
+      if (!pdfAsPng.ok) expect(pdfAsPng.status).toBe(415);
+
+      // Accept real JPEG/WebP bytes misnamed as .png (common from wallpaper sites / WeChat),
+      // storing them with their true sniffed Content-Type.
+      const misnamedJpeg = await store.stageAndAttachJournalPhoto(handle.db, {
+        journalEntryId: diaryRes.entry.id,
+        originalName: "sunset-wallpaper.png",
+        mediaType: "image/png",
+        bytes: Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46]),
+      });
+      expect(misnamedJpeg.ok).toBe(true);
+      if (misnamedJpeg.ok) expect(misnamedJpeg.file.mediaType).toBe("image/jpeg");
+
       // Accept AVIF, MP4, WebM
       const avifRes = await store.stageAndAttachJournalPhoto(handle.db, {
         journalEntryId: diaryRes.entry.id,
