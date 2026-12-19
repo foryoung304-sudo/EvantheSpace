@@ -14,20 +14,116 @@ import {
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ALLOWED_PARENT_SET = new Set<string>(ATTACHMENT_PARENT_KINDS);
 
-export const MAX_ATTACHMENT_BYTES = 25 * 1024 * 1024; // 25 MiB
+export const MAX_ATTACHMENT_BYTES = 50 * 1024 * 1024; // 50 MiB (PDFs, high-res photography)
+export const MAX_JOURNAL_VIDEO_BYTES = 200 * 1024 * 1024; // 200 MiB (Journal video clips)
 
 export const ALLOWED_MEDIA_TYPES = new Set([
   "image/png",
   "image/jpeg",
   "image/webp",
+  "image/avif",
+  "video/mp4",
+  "video/webm",
+  "video/quicktime",
   "application/pdf",
   "text/plain",
   "text/markdown",
+  "text/csv",
   "application/json",
 ]);
 
-export const INLINE_PREVIEW_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
-export const JOURNAL_PHOTO_TYPES = new Set(["image/png", "image/jpeg", "image/webp"]);
+export const INLINE_PREVIEW_TYPES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/avif",
+  "video/mp4",
+  "video/webm",
+  "video/quicktime",
+  "application/pdf",
+]);
+
+export const JOURNAL_VIDEO_TYPES = new Set(["video/mp4", "video/webm", "video/quicktime"]);
+
+export const JOURNAL_MEDIA_TYPES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+  "image/avif",
+  "video/mp4",
+  "video/webm",
+  "video/quicktime",
+]);
+
+/** Kept as alias for backward compatibility with existing M5 tests. */
+export const JOURNAL_PHOTO_TYPES = JOURNAL_MEDIA_TYPES;
+
+export function isVideoMediaType(mediaType: string): boolean {
+  return JOURNAL_VIDEO_TYPES.has(mediaType.split(";")[0].trim().toLowerCase());
+}
+
+const EXT_TO_MEDIA_TYPE: Record<string, string> = {
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".avif": "image/avif",
+  ".mp4": "video/mp4",
+  ".m4v": "video/mp4",
+  ".mov": "video/quicktime",
+  ".webm": "video/webm",
+  ".pdf": "application/pdf",
+  ".txt": "text/plain",
+  ".md": "text/markdown",
+  ".markdown": "text/markdown",
+  ".csv": "text/csv",
+  ".json": "application/json",
+};
+
+const AVIF_BRANDS = new Set(["avif", "avis", "mif1", "miaf"]);
+const VIDEO_ISOBMFF_BRANDS = new Set([
+  "isom",
+  "iso2",
+  "iso3",
+  "iso4",
+  "iso5",
+  "iso6",
+  "mp41",
+  "mp42",
+  "mp71",
+  "avc1",
+  "hvc1",
+  "hev1",
+  "av01",
+  "M4V ",
+  "M4VH",
+  "M4VP",
+  "qt  ",
+  "MSNV",
+  "dash",
+  "3gp4",
+  "3gp5",
+  "3gp6",
+  "3g2a",
+  "f4v ",
+]);
+
+function readIsoBmffBrands(bytes: Buffer): string[] {
+  if (bytes.length < 12) return [];
+  if (bytes.subarray(4, 8).toString("ascii") !== "ftyp") return [];
+  const boxSize = Math.min(bytes.readUInt32BE(0) || bytes.length, bytes.length, 64);
+  const brands: string[] = [bytes.subarray(8, 12).toString("ascii")];
+  for (let offset = 16; offset + 4 <= boxSize; offset += 4) {
+    brands.push(bytes.subarray(offset, offset + 4).toString("ascii"));
+  }
+  return brands;
+}
+
+function looksLikeQuickTimeContainer(bytes: Buffer): boolean {
+  if (bytes.length < 8) return false;
+  const tag = bytes.subarray(4, 8).toString("ascii");
+  return tag === "moov" || tag === "mdat" || tag === "wide" || tag === "free";
+}
 
 export interface StoredFileRecord {
   id: string;
@@ -51,8 +147,16 @@ export function sanitizeDisplayFilename(raw: string): string {
   return safe || "attachment";
 }
 
-export function detectAllowedMediaType(declared: string, bytes: Buffer): string | null {
-  const normalized = (declared || "").split(";")[0].trim().toLowerCase();
+export function detectAllowedMediaType(
+  declared: string,
+  bytes: Buffer,
+  originalName?: string,
+): string | null {
+  let normalized = (declared || "").split(";")[0].trim().toLowerCase();
+  if ((!normalized || normalized === "application/octet-stream") && originalName) {
+    const ext = path.extname(originalName).toLowerCase();
+    normalized = EXT_TO_MEDIA_TYPE[ext] ?? normalized;
+  }
   if (!ALLOWED_MEDIA_TYPES.has(normalized)) return null;
 
   if (normalized === "image/png") {
@@ -71,12 +175,35 @@ export function detectAllowedMediaType(declared: string, bytes: Buffer): string 
       ? normalized
       : null;
   }
+  if (normalized === "image/avif") {
+    const brands = readIsoBmffBrands(bytes);
+    return brands.some((b) => AVIF_BRANDS.has(b)) ? normalized : null;
+  }
+  if (normalized === "video/mp4" || normalized === "video/quicktime") {
+    const brands = readIsoBmffBrands(bytes);
+    if (brands.length > 0) {
+      return brands.some((b) => VIDEO_ISOBMFF_BRANDS.has(b)) ? normalized : null;
+    }
+    if (normalized === "video/quicktime" && looksLikeQuickTimeContainer(bytes)) {
+      return normalized;
+    }
+    return null;
+  }
+  if (normalized === "video/webm") {
+    return bytes.length >= 4 &&
+      bytes[0] === 0x1a &&
+      bytes[1] === 0x45 &&
+      bytes[2] === 0xdf &&
+      bytes[3] === 0xa3
+      ? normalized
+      : null;
+  }
   if (normalized === "application/pdf") {
     return bytes.length >= 5 && bytes.subarray(0, 5).toString("ascii") === "%PDF-"
       ? normalized
       : null;
   }
-  // Text / Markdown / JSON: reject NUL bytes to avoid binary masquerading.
+  // Text / Markdown / CSV / JSON: reject NUL bytes to avoid binary masquerading.
   if (bytes.includes(0)) return null;
   if (normalized === "application/json") {
     try {
@@ -151,7 +278,7 @@ export class PrivateFileStore {
       return { ok: false, status: 413, error: "文件体积超出限制" };
     }
 
-    const verifiedType = detectAllowedMediaType(input.mediaType, input.bytes);
+    const verifiedType = detectAllowedMediaType(input.mediaType, input.bytes, input.originalName);
     if (!verifiedType) {
       return { ok: false, status: 415, error: "不支持的文件类型或文件内容校验失败" };
     }
@@ -243,9 +370,9 @@ export class PrivateFileStore {
   }
 
   /**
-   * Dedicated Journal photo upload path (M5.2):
-   * Only allows image/png, image/jpeg, image/webp on `diary` or `idea` entries (never `letter`),
-   * and enforces mutual exclusion (`item_id = NULL`, `journal_entry_id = entryId`).
+   * Dedicated Journal media upload path (M5.2 + Photography/Video upgrade):
+   * Allows photography images (PNG/JPEG/WebP/AVIF up to 50 MiB) and videos (MP4/WebM/MOV up to 200 MiB)
+   * on `diary` or `idea` entries (never `letter`), enforcing mutual exclusion (`item_id = NULL`, `journal_entry_id = entryId`).
    */
   async stageAndAttachJournalPhoto(
     db: AppDatabase,
@@ -257,20 +384,33 @@ export class PrivateFileStore {
       maxBytes?: number;
     },
   ): Promise<{ ok: true; file: StoredFileRecord } | { ok: false; status: number; error: string }> {
-    const maxBytes = input.maxBytes ?? MAX_ATTACHMENT_BYTES;
     if (!isValidUuid(input.journalEntryId)) {
       return { ok: false, status: 400, error: "无效的日记标识" };
     }
     if (!Buffer.isBuffer(input.bytes) || input.bytes.length === 0) {
-      return { ok: false, status: 400, error: "图片内容不能为空" };
-    }
-    if (input.bytes.length > maxBytes) {
-      return { ok: false, status: 413, error: "图片体积超出限制" };
+      return { ok: false, status: 400, error: "文件内容不能为空" };
     }
 
-    const verifiedType = detectAllowedMediaType(input.mediaType, input.bytes);
-    if (!verifiedType || !JOURNAL_PHOTO_TYPES.has(verifiedType)) {
-      return { ok: false, status: 415, error: "Journal 仅支持 PNG、JPEG、WebP 图片原件" };
+    const verifiedType = detectAllowedMediaType(input.mediaType, input.bytes, input.originalName);
+    if (!verifiedType || !JOURNAL_MEDIA_TYPES.has(verifiedType)) {
+      return {
+        ok: false,
+        status: 415,
+        error: "Journal 仅支持 PNG、JPEG、WebP、AVIF 照片与 MP4、WebM、MOV 视频原件",
+      };
+    }
+
+    const maxBytes =
+      input.maxBytes ??
+      (isVideoMediaType(verifiedType) ? MAX_JOURNAL_VIDEO_BYTES : MAX_ATTACHMENT_BYTES);
+    if (input.bytes.length > maxBytes) {
+      return {
+        ok: false,
+        status: 413,
+        error: isVideoMediaType(verifiedType)
+          ? "视频体积超出 200 MiB 限制"
+          : "照片体积超出 50 MiB 限制",
+      };
     }
 
     const entryRows = await db
@@ -372,10 +512,10 @@ export class PrivateFileStore {
     }
   }
 
-  async readReadyFile(
+  async locateReadyFile(
     db: AppDatabase,
     fileId: string,
-  ): Promise<{ file: StoredFileRecord; bytes: Buffer } | null> {
+  ): Promise<{ file: StoredFileRecord; filePath: string } | null> {
     if (!isValidUuid(fileId)) return null;
     const rows = await db
       .select({
@@ -405,12 +545,7 @@ export class PrivateFileStore {
     }
     if (!fs.existsSync(filePath)) return null;
     const stat = fs.lstatSync(filePath);
-    if (stat.isSymbolicLink() || !stat.isFile()) return null;
-
-    const bytes = fs.readFileSync(filePath);
-    if (bytes.length !== row.byteSize || sha256Hex(bytes) !== row.sha256) {
-      return null;
-    }
+    if (stat.isSymbolicLink() || !stat.isFile() || stat.size !== row.byteSize) return null;
 
     return {
       file: {
@@ -424,18 +559,61 @@ export class PrivateFileStore {
         itemId: row.itemId,
         journalEntryId: null,
       },
-      bytes,
+      filePath,
     };
   }
 
-  /**
-   * Dedicated Journal photo reader (M5.1 / M5.2):
-   * Strictly isolated from regular `/api/files/[id]`; verifies parent is a diary/idea entry and checksum matches.
-   */
-  async readReadyJournalFile(
+  async listReadyFilesForItem(
+    db: AppDatabase,
+    itemId: string,
+  ): Promise<{ ok: true; files: StoredFileRecord[] } | { ok: false; status: number; error: string }> {
+    if (!isValidUuid(itemId)) {
+      return { ok: false, status: 400, error: "无效的对象标识" };
+    }
+    const parentRows = await db.select().from(items).where(eq(items.id, itemId)).limit(1);
+    const parent = parentRows[0];
+    if (!parent || !ALLOWED_PARENT_SET.has(parent.kind as AttachmentParentKind)) {
+      return { ok: false, status: 404, error: "目标对象不存在或不支持附件" };
+    }
+    const rows = await db
+      .select()
+      .from(files)
+      .where(and(eq(files.itemId, itemId), eq(files.state, "ready"), isNull(files.journalEntryId)))
+      .orderBy(asc(files.createdAt));
+
+    return {
+      ok: true,
+      files: rows.map((r) => ({
+        id: r.id,
+        storageKey: r.storageKey,
+        originalName: r.originalName,
+        mediaType: r.mediaType,
+        byteSize: r.byteSize,
+        sha256: r.sha256,
+        state: r.state,
+        itemId: r.itemId,
+        journalEntryId: r.journalEntryId,
+      })),
+    };
+  }
+
+  async readReadyFile(
     db: AppDatabase,
     fileId: string,
   ): Promise<{ file: StoredFileRecord; bytes: Buffer } | null> {
+    const located = await this.locateReadyFile(db, fileId);
+    if (!located) return null;
+    const bytes = fs.readFileSync(located.filePath);
+    if (bytes.length !== located.file.byteSize || sha256Hex(bytes) !== located.file.sha256) {
+      return null;
+    }
+    return { file: located.file, bytes };
+  }
+
+  async locateReadyJournalFile(
+    db: AppDatabase,
+    fileId: string,
+  ): Promise<{ file: StoredFileRecord; filePath: string } | null> {
     if (!isValidUuid(fileId)) return null;
     const rows = await db
       .select({
@@ -467,12 +645,7 @@ export class PrivateFileStore {
     }
     if (!fs.existsSync(filePath)) return null;
     const stat = fs.lstatSync(filePath);
-    if (stat.isSymbolicLink() || !stat.isFile()) return null;
-
-    const bytes = fs.readFileSync(filePath);
-    if (bytes.length !== row.byteSize || sha256Hex(bytes) !== row.sha256) {
-      return null;
-    }
+    if (stat.isSymbolicLink() || !stat.isFile() || stat.size !== row.byteSize) return null;
 
     return {
       file: {
@@ -486,8 +659,25 @@ export class PrivateFileStore {
         itemId: null,
         journalEntryId: row.journalEntryId,
       },
-      bytes,
+      filePath,
     };
+  }
+
+  /**
+   * Dedicated Journal media reader (M5.1 / M5.2):
+   * Strictly isolated from regular `/api/files/[id]`; verifies parent is a diary/idea entry and checksum matches.
+   */
+  async readReadyJournalFile(
+    db: AppDatabase,
+    fileId: string,
+  ): Promise<{ file: StoredFileRecord; bytes: Buffer } | null> {
+    const located = await this.locateReadyJournalFile(db, fileId);
+    if (!located) return null;
+    const bytes = fs.readFileSync(located.filePath);
+    if (bytes.length !== located.file.byteSize || sha256Hex(bytes) !== located.file.sha256) {
+      return null;
+    }
+    return { file: located.file, bytes };
   }
 
   async listReadyJournalFiles(

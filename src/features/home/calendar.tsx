@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FocusDto } from "@/features/home/server/types";
 import { dayLabel, hasFocusSpace, shift, weekday, weekdays, weekOf } from "./preview";
 
@@ -40,19 +40,28 @@ export function Calendar({
 }) {
   const [expanded, setExpanded] = useState(false);
   const [direction, setDirection] = useState(1);
+  const [viewAnchor, setViewAnchor] = useState(day);
   const gesture = useRef<{ x: number; y: number } | null>(null);
   const suppressClick = useRef(false);
-  const dates = day ? (expanded ? monthDays(day) : weekOf(day)) : [];
-  const [year, month] = day.split("-");
+
+  useEffect(() => {
+    if (day) setViewAnchor(day);
+  }, [day]);
+
+  const activeAnchor = viewAnchor || day;
+  const dates = activeAnchor ? (expanded ? monthDays(activeAnchor) : weekOf(activeAnchor)) : [];
+  const [year, month] = activeAnchor.split("-");
   const period = expanded ? "月" : "周";
 
   function page(by: number) {
-    if (!day) return;
+    if (!activeAnchor) return;
     setDirection(by);
-    select(expanded ? moveMonth(day, by) : shift(day, by * 7));
+    // Flip calendar view without hijacking the currently selected day.
+    setViewAnchor(expanded ? moveMonth(activeAnchor, by) : shift(activeAnchor, by * 7));
   }
 
   function pick(d: string) {
+    setViewAnchor(d);
     select(d);
     if (expanded) focusDay(d);
     setExpanded(false);
@@ -108,7 +117,7 @@ export function Calendar({
         <div
           className="week"
           data-direction={direction}
-          key={expanded ? day.slice(0, 7) : dates[0]}
+          key={expanded ? activeAnchor.slice(0, 7) : dates[0]}
           onPointerDown={(e) => {
             suppressClick.current = false;
             if (e.isPrimary && e.button === 0) gesture.current = { x: e.clientX, y: e.clientY };

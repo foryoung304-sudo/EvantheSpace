@@ -6,7 +6,7 @@ import {
 } from "@/server/auth/guard";
 import { getPrivateStorageDir } from "@/server/config";
 import { getDb } from "@/server/db";
-import { MAX_ATTACHMENT_BYTES, PrivateFileStore } from "@/server/storage/files";
+import { MAX_JOURNAL_VIDEO_BYTES, PrivateFileStore } from "@/server/storage/files";
 
 export async function POST(request: Request) {
   const originError = assertSameOrigin(request);
@@ -29,13 +29,13 @@ export async function POST(request: Request) {
   const fileEntry = formData.get("file");
   if (typeof journalEntryId !== "string" || !(fileEntry instanceof File)) {
     return NextResponse.json(
-      { error: "缺少日记标识或图片文件" },
+      { error: "缺少日记标识或媒体文件" },
       { status: 400, headers: PRIVATE_NO_STORE_HEADERS },
     );
   }
-  if (fileEntry.size > MAX_ATTACHMENT_BYTES) {
+  if (fileEntry.size > MAX_JOURNAL_VIDEO_BYTES) {
     return NextResponse.json(
-      { error: "图片体积超出限制" },
+      { error: "文件体积超出 200 MiB 限制" },
       { status: 413, headers: PRIVATE_NO_STORE_HEADERS },
     );
   }

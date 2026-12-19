@@ -1170,10 +1170,10 @@ export function HomeWorkspace({ initialOverview }: { initialOverview: InitialHom
         </section>
 
         <footer className="site-footer">
-          <span>EVANTHE SPACE · PERSONAL OPERATING SYSTEM</span>
+          <span>EVANTHE SPACE · PERSONAL DIGITAL UNIVERSE</span>
           <span className="sp" />
           <span className="m1-tz-label">{timeZone}</span>
-          <span>MILESTONE 4 · 科研与项目空间已启用</span>
+          <span>个人数字宇宙 · 六空间已就绪</span>
         </footer>
       </main>
 

@@ -979,8 +979,9 @@ h1 .accent {
 }
 
 [data-theme="night"] .capture {
-  background: #e9ebe4;
-  color: #17211b;
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--line);
 }
 
 .capture-top {
@@ -1951,8 +1952,13 @@ li + li .entry,
   font-size: 13.5px;
 }
 
-.primary:disabled {
-  opacity: 0.42;
+.primary:disabled,
+.btn.primary:disabled {
+  opacity: 1;
+  background: color-mix(in srgb, var(--ink) 12%, var(--panel2));
+  color: var(--muted);
+  border: 1px solid var(--line);
+  box-shadow: none;
 }
 
 /* ---------- Native Modals ---------- */
@@ -2745,6 +2751,14 @@ dialog:has(.scene) .icon-btn {
 
 .tl-filters .seg-tabs {
   margin-bottom: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.seg-tabs button {
+  white-space: nowrap;
+  flex: none;
 }
 
 .tl-date-filter {
@@ -2820,7 +2834,7 @@ dialog:has(.scene) .icon-btn {
 }
 
 [data-theme="night"] .capture-error {
-  color: #9e2a2b;
+  color: #ff9b8e;
 }
 
 /* ---------- Milestone 3: Toolbox & Learning Rooms + Cross-Module Note Links ---------- */
@@ -3164,6 +3178,17 @@ dialog:has(.scene) .icon-btn {
   grid-template-columns: minmax(260px, 340px) minmax(0, 1fr);
   gap: 20px;
   align-items: start;
+}
+
+.learning-split:not(:has(.learning-detail)) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.learning-split:not(:has(.learning-detail)) .empty-card {
+  width: 100%;
+  justify-items: center;
+  text-align: center;
+  padding: 40px 24px;
 }
 
 .learning-list {
@@ -3859,8 +3884,9 @@ dialog:has(.scene) .icon-btn {
 
 .journal-photos {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  align-items: start;
+  gap: 14px;
 }
 
 .journal-photo-card {
@@ -3870,23 +3896,61 @@ dialog:has(.scene) .icon-btn {
   border: 1px solid var(--line);
   background: var(--panel2);
   display: grid;
+  transition: border-color 0.2s var(--ease-space), box-shadow 0.2s var(--ease-space);
+}
+
+.journal-photo-card:hover {
+  border-color: color-mix(in srgb, var(--journal) 42%, var(--line));
+}
+
+.photo-trigger {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: color-mix(in srgb, var(--ink) 4%, var(--panel));
+  cursor: zoom-in;
 }
 
 .journal-photo-card img {
   width: 100%;
-  height: 150px;
-  object-fit: cover;
+  height: auto;
+  max-height: 420px;
+  object-fit: contain;
   display: block;
+}
+
+.journal-video {
+  width: 100%;
+  max-height: 360px;
+  display: block;
+  background: #0d100e;
 }
 
 .journal-photo-card figcaption {
   padding: 8px 10px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
   font-size: 12px;
   color: var(--muted);
+  border-top: 1px solid var(--line2);
+  min-width: 0;
+}
+
+.journal-photo-card figcaption .excerpt {
+  flex: 1;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.media-size {
+  font-size: 11px;
+  color: var(--muted);
+  flex: none;
 }
 
 .sealed-capsule {
@@ -3947,5 +4011,421 @@ dialog:has(.scene) .icon-btn {
 @media (max-width: 640px) {
   .two-col-fields {
     grid-template-columns: 1fr;
+  }
+}
+
+/* ---------- Universal PDF / Attachment Tray & Photography Darkroom ---------- */
+dialog.modal-wide {
+  width: min(960px, 94vw);
+  max-width: min(960px, 94vw);
+}
+
+.attachment-tray.drag-over,
+.link-picker-box.drag-over {
+  border-color: var(--research);
+  background: color-mix(in srgb, var(--research) 7%, var(--panel2));
+}
+
+.attachment-list {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.attachment-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--panel2);
+  min-width: 0;
+}
+
+.attachment-icon {
+  display: inline-flex;
+  color: var(--muted);
+  flex: none;
+}
+
+.attachment-badge {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ink) 7%, var(--panel));
+  color: var(--ink2);
+  flex: none;
+}
+
+.attachment-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.attachment-size {
+  font-size: 11.5px;
+  color: var(--muted);
+  flex: none;
+}
+
+.attachment-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+}
+
+.compact-btn {
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+.upload-dropzone {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px dashed color-mix(in srgb, var(--ink) 26%, var(--line));
+  background: color-mix(in srgb, var(--ink) 3%, var(--panel2));
+  color: var(--ink2);
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: border-color 0.2s var(--ease-space), background 0.2s var(--ease-space);
+}
+
+.upload-dropzone:hover {
+  border-color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 6%, var(--panel2));
+}
+
+.pending-file-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.pending-file-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--panel2);
+  font-size: 12.5px;
+}
+
+.pending-file-list li .excerpt {
+  flex: 1;
+  min-width: 0;
+}
+
+.pending-media-strip {
+  margin-top: 8px;
+  display: grid;
+  gap: 8px;
+}
+
+.pending-media-chip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--panel2);
+}
+
+.pending-thumb {
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  object-fit: cover;
+  flex: none;
+  background: color-mix(in srgb, var(--ink) 8%, var(--panel));
+}
+
+.pending-thumb.video-placeholder {
+  display: grid;
+  place-items: center;
+  color: var(--journal);
+}
+
+.pending-media-info {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+  font-size: 12px;
+}
+
+.file-preview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.file-preview-links {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.file-preview-stage {
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--ink) 5%, var(--panel));
+  display: grid;
+  place-items: center;
+}
+
+.pdf-frame {
+  width: 100%;
+  height: min(72vh, 720px);
+  border: 0;
+  background: #ffffff;
+}
+
+.preview-img {
+  max-width: 100%;
+  max-height: min(72vh, 720px);
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  display: block;
+}
+
+.preview-video {
+  width: 100%;
+  max-height: min(72vh, 720px);
+  background: #0d100e;
+}
+
+/* Photography Gallery & Darkroom Lightbox */
+.gallery-shell {
+  margin-top: 20px;
+}
+
+.gallery-filter-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.json-error-box {
+  display: grid;
+  gap: 10px;
+}
+
+.error-snippet {
+  margin: 0;
+  border-color: color-mix(in srgb, var(--danger) 40%, var(--line));
+  color: var(--danger);
+}
+
+.journal-gallery-grid {
+  margin-top: 16px;
+  columns: 3 260px;
+  column-gap: 16px;
+}
+
+.gallery-card {
+  break-inside: avoid;
+  margin-bottom: 16px;
+}
+
+.gallery-date-jump {
+  font-size: 11.5px;
+  color: var(--journal);
+  padding: 2px 6px;
+  flex: none;
+}
+
+.lightbox-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  background: rgba(11, 13, 12, 0.94);
+  color: #f2f3ee;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  padding: 16px 20px;
+  gap: 12px;
+}
+
+.lightbox-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-width: 0;
+}
+
+.lightbox-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  font-size: 13px;
+  color: #d6dad2;
+}
+
+.lightbox-mood {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  color: #f4b2cc;
+  border: 1px solid rgba(244, 178, 204, 0.35);
+  flex: none;
+}
+
+.lightbox-counter {
+  font-size: 12px;
+  color: #9ba39b;
+  flex: none;
+}
+
+.lightbox-top-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+}
+
+.lightbox-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.07);
+  color: #f2f3ee;
+  font-size: 12.5px;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.lightbox-btn:hover {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+.lightbox-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.lightbox-img {
+  max-width: min(92vw, 1440px);
+  max-height: 76vh;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  border-radius: 6px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+}
+
+.lightbox-video {
+  max-width: min(92vw, 1280px);
+  max-height: 76vh;
+  width: auto;
+  border-radius: 6px;
+  background: #000000;
+}
+
+.lightbox-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(18, 22, 19, 0.72);
+  color: #f2f3ee;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.lightbox-nav.prev {
+  left: 8px;
+}
+
+.lightbox-nav.next {
+  right: 8px;
+}
+
+.lightbox-nav:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.lightbox-meta {
+  display: flex;
+  justify-content: center;
+}
+
+.exif-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px 18px;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  font-size: 12px;
+  color: #d6dad2;
+}
+
+.exif-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #ffffff;
+  font-weight: 500;
+}
+
+.exif-tech {
+  color: #9ba39b;
+  font-size: 11.5px;
+}
+
+@media (max-width: 640px) {
+  .attachment-row {
+    flex-wrap: wrap;
+  }
+  .journal-gallery-grid {
+    columns: 1;
+  }
+  .lightbox-backdrop {
+    padding: 12px;
   }
 }

@@ -52,7 +52,7 @@ export function Focus({
               拖到日历改期
             </span>
           ) : (
-            `TODAY · ${focus.length} / ${MAX_FOCUS}`
+            `${day === today ? "TODAY" : day} · ${focus.length} / ${MAX_FOCUS}`
           )}
         </span>
       </div>

@@ -8,6 +8,37 @@ import { getPrivateStorageDir } from "@/server/config";
 import { getDb } from "@/server/db";
 import { MAX_ATTACHMENT_BYTES, PrivateFileStore } from "@/server/storage/files";
 
+export async function GET(request: Request) {
+  const auth = await requireOwnerSession();
+  if (!auth.ok) return auth.response;
+
+  const url = new URL(request.url);
+  const itemId = url.searchParams.get("itemId") ?? "";
+  const db = await getDb();
+  const store = new PrivateFileStore(getPrivateStorageDir());
+  const result = await store.listReadyFilesForItem(db, itemId);
+  if (!result.ok) {
+    return NextResponse.json(
+      { error: result.error },
+      { status: result.status, headers: PRIVATE_NO_STORE_HEADERS },
+    );
+  }
+
+  return NextResponse.json(
+    {
+      files: result.files.map((f) => ({
+        id: f.id,
+        itemId: f.itemId,
+        originalName: f.originalName,
+        mediaType: f.mediaType,
+        byteSize: f.byteSize,
+        sha256: f.sha256,
+      })),
+    },
+    { status: 200, headers: PRIVATE_NO_STORE_HEADERS },
+  );
+}
+
 export async function POST(request: Request) {
   const originError = assertSameOrigin(request);
   if (originError) return originError;

@@ -20,6 +20,7 @@ import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { dayLabel, formatInZone, type Space } from "@/features/home/preview";
 import type { MilestoneDto, ProjectDto } from "@/features/projects/server/types";
 import type { ExperimentState, ProjectState } from "@/server/db/schema";
+import { AttachmentTray } from "@/shared/ui/attachment-tray";
 import { Modal } from "@/shared/ui/modal";
 import { BrandMark, SpaceRail } from "@/shared/ui/space-rail";
 
@@ -258,6 +259,7 @@ export function ProjectsWorkspace({
       <SpaceRail
         active="projects"
         dark={dark}
+        timeZone={timeZone}
         onToggleDark={() => setDark(!dark)}
         onOpenSpace={(space) => setModal({ kind: "space", space })}
       />
@@ -341,15 +343,7 @@ export function ProjectsWorkspace({
             {projects.length === 0 ? (
               <div className="panel-card empty-card">
                 <FolderClosed size={20} aria-hidden="true" />
-                <p>还没有项目档案。无论是硬件、算法还是软件项目，都可以从这里开始记录架构与里程碑。</p>
-                <button
-                  type="button"
-                  className="btn primary"
-                  onClick={() => setModal({ kind: "newProject" })}
-                >
-                  <Plus size={14} />
-                  创建第一个项目
-                </button>
+                <p>还没有项目档案。点击上方「新建项目档案」，开始记录硬件、算法或软件项目的架构与里程碑。</p>
               </div>
             ) : (
               projects.map((p) => (
@@ -520,6 +514,15 @@ export function ProjectsWorkspace({
                 ))}
               </div>
 
+              <AttachmentTray
+                key={active.id}
+                itemId={active.id}
+                title="项目附件（设计稿 / PDF / 截图 / 文档）"
+                emptyHint="可上传架构图、PDF 规格书、界面截图、Markdown 或配置 JSON（单文件 ≤ 50 MiB）。"
+                onUnauthorized={handleUnauthorized}
+                onNotice={setNotice}
+              />
+
               {/* Development Logs */}
               <div className="link-picker-box">
                 <div className="pane-bar">
@@ -642,7 +645,7 @@ export function ProjectsWorkspace({
           <span>EVANTHE SPACE · PROJECTS</span>
           <span className="sp" />
           <span className="m1-tz-label">{timeZone}</span>
-          <span>MILESTONE 4 · 项目档案与决策历史</span>
+          <span>项目档案 · ADR · 里程碑</span>
         </footer>
       </main>
 

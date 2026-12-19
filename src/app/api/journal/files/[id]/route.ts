@@ -6,11 +6,13 @@ import {
 } from "@/server/auth/guard";
 import { getPrivateStorageDir } from "@/server/config";
 import { getDb } from "@/server/db";
-import { INLINE_PREVIEW_TYPES, PrivateFileStore } from "@/server/storage/files";
+import { PrivateFileStore } from "@/server/storage/files";
+import { buildPrivateFileResponse } from "@/server/storage/http-stream";
 
-export async function GET(
+async function serveJournalFile(
   request: Request,
   context: { params: Promise<{ id: string }> },
+  method: "GET" | "HEAD",
 ) {
   const auth = await requireOwnerSession();
   if (!auth.ok) return auth.response;
@@ -18,32 +20,29 @@ export async function GET(
   const { id } = await context.params;
   const db = await getDb();
   const store = new PrivateFileStore(getPrivateStorageDir());
-  const loaded = await store.readReadyJournalFile(db, id);
-  if (!loaded) {
+  const located = await store.locateReadyJournalFile(db, id);
+  if (!located) {
     return NextResponse.json(
       { error: "文件不存在" },
       { status: 404, headers: PRIVATE_NO_STORE_HEADERS },
     );
   }
 
-  const url = new URL(request.url);
-  const wantInline =
-    url.searchParams.get("inline") === "1" && INLINE_PREVIEW_TYPES.has(loaded.file.mediaType);
-  const encodedName = encodeURIComponent(loaded.file.originalName);
-  const disposition = wantInline
-    ? `inline; filename*=UTF-8''${encodedName}`
-    : `attachment; filename*=UTF-8''${encodedName}`;
+  return buildPrivateFileResponse(request, located.file, located.filePath, method);
+}
 
-  return new NextResponse(new Uint8Array(loaded.bytes), {
-    status: 200,
-    headers: {
-      ...PRIVATE_NO_STORE_HEADERS,
-      "Content-Type": loaded.file.mediaType,
-      "Content-Length": String(loaded.file.byteSize),
-      "Content-Disposition": disposition,
-      "X-Content-Type-Options": "nosniff",
-    },
-  });
+export async function GET(
+  request: Request,
+  context: { params: Promise<{ id: string }> },
+) {
+  return serveJournalFile(request, context, "GET");
+}
+
+export async function HEAD(
+  request: Request,
+  context: { params: Promise<{ id: string }> },
+) {
+  return serveJournalFile(request, context, "HEAD");
 }
 
 export async function DELETE(

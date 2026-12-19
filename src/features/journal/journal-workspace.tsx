@@ -2,31 +2,54 @@
 
 import {
   CalendarDays,
+  Camera,
+  Download,
+  Film,
   ImagePlus,
   Lightbulb,
   Lock,
   LogOut,
   Mail,
   MailOpen,
+  Maximize2,
   Music,
   Notebook,
   Pencil,
   Plus,
   Sparkles,
   Trash2,
+  X,
 } from "lucide-react";
 import Link from "next/link";
-import { type ChangeEvent, type FormEvent, useCallback, useEffect, useState } from "react";
+import {
+  type ChangeEvent,
+  type DragEvent,
+  type FormEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import { dayLabel, formatInZone } from "@/features/home/preview";
+import { type LightboxItem, PhotoLightbox } from "@/features/journal/photo-lightbox";
 import {
   JOURNAL_MOOD_PRESETS,
   type JournalEntryDto,
   type JournalOverviewDto,
 } from "@/features/journal/server/types";
+import { formatBytes } from "@/shared/ui/attachment-tray";
 import { Modal } from "@/shared/ui/modal";
 import { BrandMark, SpaceRail } from "@/shared/ui/space-rail";
 
-type JournalTab = "diary" | "idea" | "letter";
+type JournalTab = "diary" | "idea" | "letter" | "gallery";
+type GalleryFilter = "all" | "photo" | "video";
+
+const JOURNAL_MEDIA_ACCEPT =
+  "image/png,image/jpeg,image/webp,image/avif,video/mp4,video/webm,video/quicktime,.mov,.m4v,.mp4,.webm,.avif";
+
+function isVideoMime(mediaType: string): boolean {
+  return mediaType.startsWith("video/");
+}
 
 type JournalModal =
   | null
@@ -74,7 +97,10 @@ export function JournalWorkspace({
   );
   const [modal, setModal] = useState<JournalModal>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [uploadingPhoto, setUploadingPhoto] = useState(false);
+  const [uploadingMediaText, setUploadingMediaText] = useState<string | null>(null);
+  const [dragOverMedia, setDragOverMedia] = useState(false);
+  const [galleryFilter, setGalleryFilter] = useState<GalleryFilter>("all");
+  const [lightbox, setLightbox] = useState<{ items: LightboxItem[]; index: number } | null>(null);
   const [now, setNow] = useState<number | null>(null);
 
   useEffect(() => {
@@ -112,6 +138,28 @@ export function JournalWorkspace({
   const ideaEntries = entries.filter((e) => e.kind === "idea");
   const letterEntries = entries.filter((e) => e.kind === "letter");
 
+  const galleryItems = useMemo<LightboxItem[]>(() => {
+    const out: LightboxItem[] = [];
+    for (const entry of entries) {
+      if (entry.kind === "letter") continue;
+      for (const media of entry.photos) {
+        out.push({
+          media,
+          entryId: entry.id,
+          entryDate: entry.localDate,
+          entryMood: entry.mood,
+        });
+      }
+    }
+    return out;
+  }, [entries]);
+
+  const filteredGalleryItems = useMemo(() => {
+    if (galleryFilter === "photo") return galleryItems.filter((g) => !isVideoMime(g.media.mediaType));
+    if (galleryFilter === "video") return galleryItems.filter((g) => isVideoMime(g.media.mediaType));
+    return galleryItems;
+  }, [galleryItems, galleryFilter]);
+
   const currentList =
     tab === "diary" ? diaryEntries : tab === "idea" ? ideaEntries : letterEntries;
 
@@ -140,32 +188,59 @@ export function JournalWorkspace({
     setNotice("已删除记录及其私密照片");
   }
 
-  async function handleUploadPhoto(entryId: string, e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    e.target.value = "";
-    if (!file || uploadingPhoto) return;
-    setUploadingPhoto(true);
+  async function uploadMediaBatch(entryId: string, list: FileList | File[]) {
+    const filesArr = Array.from(list);
+    if (filesArr.length === 0 || uploadingMediaText) return;
+    let okCount = 0;
+    let lastError: string | null = null;
     try {
-      const form = new FormData();
-      form.set("journalEntryId", entryId);
-      form.set("file", file);
-      const res = await fetch("/api/journal/files", {
-        method: "POST",
-        body: form,
-      });
-      if (res.status === 401) {
-        handleUnauthorized();
-        return;
-      }
-      const data = (await res.json().catch(() => ({}))) as { error?: string };
-      if (!res.ok) {
-        setNotice(data.error || "照片上传失败");
-        return;
+      for (let i = 0; i < filesArr.length; i++) {
+        const file = filesArr[i];
+        setUploadingMediaText(`校验上传 ${i + 1}/${filesArr.length}…`);
+        const form = new FormData();
+        form.set("journalEntryId", entryId);
+        form.set("file", file);
+        const res = await fetch("/api/journal/files", {
+          method: "POST",
+          body: form,
+        });
+        if (res.status === 401) {
+          handleUnauthorized();
+          return;
+        }
+        const data = (await res.json().catch(() => ({}))) as { error?: string };
+        if (!res.ok) {
+          lastError = `${file.name}：${data.error || "上传失败"}`;
+        } else {
+          okCount++;
+        }
       }
       await refresh();
-      setNotice("已存入私有存储并通过校验");
+      if (lastError && okCount > 0) {
+        setNotice(`已存入 ${okCount} 个媒体文件；部分失败（${lastError}）`);
+      } else if (lastError) {
+        setNotice(lastError);
+      } else if (okCount > 0) {
+        setNotice(okCount === 1 ? "已存入私有存储并通过校验" : `已存入 ${okCount} 个照片/视频原件`);
+      }
     } finally {
-      setUploadingPhoto(false);
+      setUploadingMediaText(null);
+    }
+  }
+
+  function handleUploadPhoto(entryId: string, e: ChangeEvent<HTMLInputElement>) {
+    const selected = e.target.files;
+    if (selected && selected.length > 0) {
+      void uploadMediaBatch(entryId, selected);
+    }
+    e.target.value = "";
+  }
+
+  function handleDropMedia(entryId: string, e: DragEvent<HTMLElement>) {
+    e.preventDefault();
+    setDragOverMedia(false);
+    if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+      void uploadMediaBatch(entryId, e.dataTransfer.files);
     }
   }
 
@@ -189,7 +264,12 @@ export function JournalWorkspace({
 
   return (
     <div id="home" className="space-shell" data-theme={dark ? "night" : "day"}>
-      <SpaceRail active="journal" dark={dark} onToggleDark={() => setDark((d) => !d)} />
+      <SpaceRail
+        active="journal"
+        dark={dark}
+        timeZone={timeZone}
+        onToggleDark={() => setDark((d) => !d)}
+      />
 
       <main>
         <header className="mast">
@@ -287,10 +367,18 @@ export function JournalWorkspace({
               >
                 未来信件 ({letterEntries.length})
               </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={tab === "gallery"}
+                onClick={() => setTab("gallery")}
+              >
+                摄影集 ({galleryItems.length})
+              </button>
             </div>
 
             <div className="room-bar-actions">
-              {tab === "diary" && (
+              {(tab === "diary" || tab === "gallery") && (
                 <button
                   type="button"
                   className="btn primary"
@@ -375,7 +463,110 @@ export function JournalWorkspace({
           </section>
         )}
 
+        {/* Photography & Video Gallery Tab (strictly inside Journal) */}
+        {tab === "gallery" && (
+          <section className="panel-card gallery-shell" aria-label="私人摄影集">
+            <div className="pane-bar">
+              <span className="kicker" style={{ color: "var(--journal)" }}>
+                <Camera size={12} aria-hidden="true" /> PRIVATE DARKROOM · 私人摄影与影像集（
+                {filteredGalleryItems.length}）
+              </span>
+              <fieldset className="gallery-filter-row" aria-label="筛选媒体类型">
+                <button
+                  type="button"
+                  className={`mood-preset${galleryFilter === "all" ? " active" : ""}`}
+                  onClick={() => setGalleryFilter("all")}
+                >
+                  全部 ({galleryItems.length})
+                </button>
+                <button
+                  type="button"
+                  className={`mood-preset${galleryFilter === "photo" ? " active" : ""}`}
+                  onClick={() => setGalleryFilter("photo")}
+                >
+                  照片 ({galleryItems.filter((g) => !isVideoMime(g.media.mediaType)).length})
+                </button>
+                <button
+                  type="button"
+                  className={`mood-preset${galleryFilter === "video" ? " active" : ""}`}
+                  onClick={() => setGalleryFilter("video")}
+                >
+                  视频 ({galleryItems.filter((g) => isVideoMime(g.media.mediaType)).length})
+                </button>
+              </fieldset>
+            </div>
+
+            {filteredGalleryItems.length === 0 ? (
+              <div className="empty-card">
+                <Camera size={22} aria-hidden="true" />
+                <p>
+                  还没有私密照片或视频。写日记或灵感时可以直接附带相机照片（JPEG / PNG / WebP /
+                  AVIF）与短视频（MP4 / WebM / MOV），原比例保存并在灯箱里查看 EXIF 拍摄参数。
+                </p>
+              </div>
+            ) : (
+              <div className="journal-gallery-grid">
+                {filteredGalleryItems.map((item, idx) => {
+                  const video = isVideoMime(item.media.mediaType);
+                  const url = `/api/journal/files/${encodeURIComponent(item.media.id)}?inline=1`;
+                  return (
+                    <figure
+                      key={item.media.id}
+                      className={`journal-photo-card gallery-card${video ? " is-video" : ""}`}
+                    >
+                      {video ? (
+                        <video src={url} controls playsInline preload="metadata" className="journal-video">
+                          <track kind="captions" />
+                        </video>
+                      ) : (
+                        <button
+                          type="button"
+                          className="photo-trigger"
+                          aria-label={`灯箱查看 ${item.media.originalName}`}
+                          onClick={() => setLightbox({ items: filteredGalleryItems, index: idx })}
+                        >
+                          <img src={url} alt={item.media.originalName} loading="lazy" />
+                        </button>
+                      )}
+                      <figcaption>
+                        <button
+                          type="button"
+                          className="link-btn gallery-date-jump mono"
+                          onClick={() => {
+                            const parent = entries.find((e) => e.id === item.entryId);
+                            if (parent && parent.kind !== "letter") {
+                              setDateFilter("");
+                              setTab(parent.kind);
+                              setSelectedId(parent.id);
+                            }
+                          }}
+                        >
+                          {item.entryDate}
+                          {item.entryMood ? ` · ${item.entryMood}` : ""}
+                        </button>
+                        <span className="excerpt" title={item.media.originalName}>
+                          {item.media.originalName}
+                        </span>
+                        <button
+                          type="button"
+                          className="icon-btn"
+                          aria-label={`灯箱查看 ${item.media.originalName}`}
+                          title="灯箱查看"
+                          onClick={() => setLightbox({ items: filteredGalleryItems, index: idx })}
+                        >
+                          <Maximize2 size={13} />
+                        </button>
+                      </figcaption>
+                    </figure>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        )}
+
         {/* Main Split View */}
+        {tab !== "gallery" && (
         <section className="learning-split" aria-label="私密记录列表">
           <div className="learning-list">
             {currentList.length === 0 ? (
@@ -528,64 +719,139 @@ export function JournalWorkspace({
 
                   <div className="note-body-view journal-prose">{activeEntry.body}</div>
 
-                  {/* Private Photos (diary & idea only, never letter) */}
+                  {/* Private Photos & Videos (diary & idea only, never letter) */}
                   {activeEntry.kind !== "letter" && (
-                    <div className="link-picker-box">
+                    <section
+                      aria-label="私有照片与视频"
+                      className={`link-picker-box${dragOverMedia ? " drag-over" : ""}`}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        setDragOverMedia(true);
+                      }}
+                      onDragLeave={() => setDragOverMedia(false)}
+                      onDrop={(e) => handleDropMedia(activeEntry.id, e)}
+                    >
                       <div className="pane-bar">
                         <span className="kicker">
-                          <Sparkles size={12} aria-hidden="true" /> 私有照片（{activeEntry.photos.length}）
+                          <Sparkles size={12} aria-hidden="true" /> 私有照片与视频（
+                          {activeEntry.photos.length}）
                         </span>
                         <label className="btn" style={{ cursor: "pointer" }}>
                           <ImagePlus size={14} />
-                          {uploadingPhoto ? "校验上传中…" : "添加私密照片"}
+                          {uploadingMediaText ?? "添加照片 / 视频"}
                           <input
                             type="file"
-                            accept="image/png,image/jpeg,image/webp"
+                            multiple
+                            accept={JOURNAL_MEDIA_ACCEPT}
                             aria-label="上传私密照片"
                             style={{ display: "none" }}
-                            disabled={uploadingPhoto}
-                            onChange={(e) => void handleUploadPhoto(activeEntry.id, e)}
+                            disabled={!!uploadingMediaText}
+                            onChange={(e) => handleUploadPhoto(activeEntry.id, e)}
                           />
                         </label>
                       </div>
 
-                      {activeEntry.photos.length > 0 && (
+                      {activeEntry.photos.length === 0 ? (
+                        <p className="hint mt-2">
+                          支持多选或直接拖入照片（PNG / JPEG / WebP / AVIF，≤ 50 MiB）与视频（MP4 /
+                          WebM / MOV，≤ 200 MiB）；照片按原比例保存并支持灯箱读取 EXIF。
+                        </p>
+                      ) : (
                         <div className="journal-photos">
-                          {activeEntry.photos.map((photo) => (
-                            <figure key={photo.id} className="journal-photo-card">
-                              <img
-                                src={`/api/journal/files/${encodeURIComponent(photo.id)}?inline=1`}
-                                alt={photo.originalName}
-                                loading="lazy"
-                              />
-                              <figcaption>
-                                <span className="excerpt">{photo.originalName}</span>
-                                <button
-                                  type="button"
-                                  className="icon-btn"
-                                  aria-label={`移除照片 ${photo.originalName}`}
-                                  onClick={() => void handleDeletePhoto(photo.id)}
-                                >
-                                  <Trash2 size={13} />
-                                </button>
-                              </figcaption>
-                            </figure>
-                          ))}
+                          {activeEntry.photos.map((photo, idx) => {
+                            const video = isVideoMime(photo.mediaType);
+                            const mediaUrl = `/api/journal/files/${encodeURIComponent(photo.id)}?inline=1`;
+                            const entryLightboxItems: LightboxItem[] = activeEntry.photos.map((m) => ({
+                              media: m,
+                              entryId: activeEntry.id,
+                              entryDate: activeEntry.localDate,
+                              entryMood: activeEntry.mood,
+                            }));
+                            return (
+                              <figure
+                                key={photo.id}
+                                className={`journal-photo-card${video ? " is-video" : ""}`}
+                              >
+                                {video ? (
+                                  <video
+                                    src={mediaUrl}
+                                    controls
+                                    playsInline
+                                    preload="metadata"
+                                    className="journal-video"
+                                  >
+                                    <track kind="captions" />
+                                  </video>
+                                ) : (
+                                  <button
+                                    type="button"
+                                    className="photo-trigger"
+                                    aria-label={`放大查看 ${photo.originalName}`}
+                                    onClick={() =>
+                                      setLightbox({ items: entryLightboxItems, index: idx })
+                                    }
+                                  >
+                                    <img
+                                      src={mediaUrl}
+                                      alt={photo.originalName}
+                                      loading="lazy"
+                                    />
+                                  </button>
+                                )}
+                                <figcaption>
+                                  <span className="excerpt" title={photo.originalName}>
+                                    {video && <Film size={12} aria-hidden="true" />}{" "}
+                                    {photo.originalName}
+                                  </span>
+                                  <span className="mono media-size">{formatBytes(photo.byteSize)}</span>
+                                  <button
+                                    type="button"
+                                    className="icon-btn"
+                                    aria-label={`灯箱查看 ${photo.originalName}`}
+                                    title="灯箱查看"
+                                    onClick={() =>
+                                      setLightbox({ items: entryLightboxItems, index: idx })
+                                    }
+                                  >
+                                    <Maximize2 size={13} />
+                                  </button>
+                                  <a
+                                    href={`/api/journal/files/${encodeURIComponent(photo.id)}`}
+                                    download={photo.originalName}
+                                    className="icon-btn"
+                                    aria-label={`下载 ${photo.originalName}`}
+                                    title="下载原件"
+                                  >
+                                    <Download size={13} />
+                                  </a>
+                                  <button
+                                    type="button"
+                                    className="icon-btn"
+                                    aria-label={`移除照片 ${photo.originalName}`}
+                                    onClick={() => void handleDeletePhoto(photo.id)}
+                                  >
+                                    <Trash2 size={13} />
+                                  </button>
+                                </figcaption>
+                              </figure>
+                            );
+                          })}
                         </div>
                       )}
-                    </div>
+                    </section>
                   )}
                 </>
               )}
             </section>
           )}
         </section>
+        )}
 
         <footer className="site-footer">
           <span>EVANTHE SPACE · JOURNAL</span>
           <span className="sp" />
           <span className="m1-tz-label">{timeZone}</span>
-          <span>MILESTONE 5 · 独立私密空间与未来信件</span>
+          <span>独立私密空间 · 摄影集 · 未来信件</span>
         </footer>
       </main>
 
@@ -637,6 +903,84 @@ export function JournalWorkspace({
           }}
         />
       )}
+      {lightbox && (
+        <PhotoLightbox
+          items={lightbox.items}
+          index={lightbox.index}
+          onChangeIndex={(next) => setLightbox((prev) => (prev ? { ...prev, index: next } : null))}
+          onClose={() => setLightbox(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+function PendingMediaPicker({
+  files,
+  onAdd,
+  onRemove,
+}: {
+  files: File[];
+  onAdd: (list: FileList | null) => void;
+  onRemove: (index: number) => void;
+}) {
+  const [previews, setPreviews] = useState<string[]>([]);
+
+  useEffect(() => {
+    const urls = files.map((f) => (f.type.startsWith("image/") ? URL.createObjectURL(f) : ""));
+    setPreviews(urls);
+    return () => {
+      for (const u of urls) {
+        if (u) URL.revokeObjectURL(u);
+      }
+    };
+  }, [files]);
+
+  return (
+    <div className="settings-field">
+      <span>照片 / 视频（可选，可一次多选）</span>
+      <label className="upload-dropzone">
+        <ImagePlus size={15} aria-hidden="true" />
+        <span>选择照片（JPG / PNG / WebP / AVIF）或视频（MP4 / WebM / MOV）</span>
+        <input
+          type="file"
+          multiple
+          accept={JOURNAL_MEDIA_ACCEPT}
+          aria-label="选择日记照片或视频"
+          style={{ display: "none" }}
+          onChange={(e) => {
+            onAdd(e.target.files);
+            e.target.value = "";
+          }}
+        />
+      </label>
+      {files.length > 0 && (
+        <div className="pending-media-strip">
+          {files.map((f, idx) => (
+            <div key={`${f.name}-${idx}`} className="pending-media-chip">
+              {previews[idx] ? (
+                <img src={previews[idx]} alt={f.name} className="pending-thumb" />
+              ) : (
+                <span className="pending-thumb video-placeholder">
+                  <Film size={16} aria-hidden="true" />
+                </span>
+              )}
+              <div className="pending-media-info">
+                <span className="excerpt">{f.name}</span>
+                <span className="mono">{formatBytes(f.size)}</span>
+              </div>
+              <button
+                type="button"
+                className="icon-btn"
+                aria-label={`移除待上传 ${f.name}`}
+                onClick={() => onRemove(idx)}
+              >
+                <X size={13} />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
@@ -659,13 +1003,16 @@ function DiaryEditorModal({
   const [musicTitle, setMusicTitle] = useState(entry?.musicTitle ?? "");
   const [musicArtist, setMusicArtist] = useState(entry?.musicArtist ?? "");
   const [body, setBody] = useState(entry?.body ?? "");
+  const [pendingMedia, setPendingMedia] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
+  const [statusText, setStatusText] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (!body.trim() || busy) return;
     setBusy(true);
+    setStatusText("保存日记…");
     setError(null);
     try {
       const url = entry
@@ -697,15 +1044,40 @@ function DiaryEditorModal({
         setError(data.error || "保存日记失败");
         return;
       }
+      if (pendingMedia.length > 0) {
+        const failed: string[] = [];
+        for (let i = 0; i < pendingMedia.length; i++) {
+          const f = pendingMedia[i];
+          setStatusText(`校验上传媒体 ${i + 1}/${pendingMedia.length}…`);
+          const form = new FormData();
+          form.set("journalEntryId", data.entry.id);
+          form.set("file", f);
+          const up = await fetch("/api/journal/files", { method: "POST", body: form });
+          if (up.status === 401) {
+            onUnauthorized();
+            return;
+          }
+          if (!up.ok) {
+            const upData = (await up.json().catch(() => ({}))) as { error?: string };
+            failed.push(`${f.name}(${upData.error || "失败"})`);
+          }
+        }
+        if (failed.length > 0) {
+          await onSaved(data.entry);
+          setError(`日记已保存，但部分照片/视频未上传：${failed.join("、")}`);
+          return;
+        }
+      }
       await onSaved(data.entry);
       close();
     } finally {
       setBusy(false);
+      setStatusText(null);
     }
   }
 
   return (
-    <Modal title={entry ? "编辑日记" : "写一篇日记"} close={close} dirty={!!body}>
+    <Modal title={entry ? "编辑日记" : "写一篇日记"} close={close} dirty={!!body || pendingMedia.length > 0}>
       <form className="settings-form" onSubmit={submit}>
         <label className="settings-field">
           <span>日期</span>
@@ -772,6 +1144,15 @@ function DiaryEditorModal({
             required
           />
         </label>
+        <PendingMediaPicker
+          files={pendingMedia}
+          onAdd={(list) => {
+            if (list && list.length > 0) {
+              setPendingMedia((prev) => [...prev, ...Array.from(list)]);
+            }
+          }}
+          onRemove={(idx) => setPendingMedia((prev) => prev.filter((_, i) => i !== idx))}
+        />
         {error && (
           <p role="alert" className="error">
             {error}
@@ -782,7 +1163,7 @@ function DiaryEditorModal({
             取消
           </button>
           <button type="submit" className="primary" disabled={busy || !body.trim()}>
-            {busy ? "保存中…" : "保存日记"}
+            {statusText ?? (busy ? "保存中…" : "保存日记")}
           </button>
         </div>
       </form>
@@ -805,13 +1186,16 @@ function IdeaEditorModal({
 }) {
   const [localDate, setLocalDate] = useState(entry?.localDate ?? defaultDate);
   const [body, setBody] = useState(entry?.body ?? "");
+  const [pendingMedia, setPendingMedia] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
+  const [statusText, setStatusText] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (!body.trim() || busy) return;
     setBusy(true);
+    setStatusText("保存灵感…");
     setError(null);
     try {
       const url = entry
@@ -840,15 +1224,29 @@ function IdeaEditorModal({
         setError(data.error || "保存灵感失败");
         return;
       }
+      if (pendingMedia.length > 0) {
+        for (let i = 0; i < pendingMedia.length; i++) {
+          setStatusText(`校验上传媒体 ${i + 1}/${pendingMedia.length}…`);
+          const form = new FormData();
+          form.set("journalEntryId", data.entry.id);
+          form.set("file", pendingMedia[i]);
+          const up = await fetch("/api/journal/files", { method: "POST", body: form });
+          if (up.status === 401) {
+            onUnauthorized();
+            return;
+          }
+        }
+      }
       await onSaved(data.entry);
       close();
     } finally {
       setBusy(false);
+      setStatusText(null);
     }
   }
 
   return (
-    <Modal title={entry ? "编辑灵感" : "记一条灵感"} close={close} dirty={!!body}>
+    <Modal title={entry ? "编辑灵感" : "记一条灵感"} close={close} dirty={!!body || pendingMedia.length > 0}>
       <form className="settings-form" onSubmit={submit}>
         <label className="settings-field">
           <span>日期</span>
@@ -871,6 +1269,15 @@ function IdeaEditorModal({
             required
           />
         </label>
+        <PendingMediaPicker
+          files={pendingMedia}
+          onAdd={(list) => {
+            if (list && list.length > 0) {
+              setPendingMedia((prev) => [...prev, ...Array.from(list)]);
+            }
+          }}
+          onRemove={(idx) => setPendingMedia((prev) => prev.filter((_, i) => i !== idx))}
+        />
         {error && (
           <p role="alert" className="error">
             {error}
@@ -881,7 +1288,7 @@ function IdeaEditorModal({
             取消
           </button>
           <button type="submit" className="primary" disabled={busy || !body.trim()}>
-            {busy ? "保存中…" : "保存灵感"}
+            {statusText ?? (busy ? "保存中…" : "保存灵感")}
           </button>
         </div>
       </form>

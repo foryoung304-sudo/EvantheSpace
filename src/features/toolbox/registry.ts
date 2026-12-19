@@ -34,7 +34,7 @@ export const TOOL_REGISTRY: readonly ToolManifestEntry[] = [
     code: "T-03",
     name: "时间戳换算",
     englishName: "Epoch & Zone",
-    summary: "在 Unix 秒/毫秒、ISO-8601 UTC 与你的所有者时区之间即时互转。",
+    summary: "在 Unix 秒/毫秒、ISO-8601 UTC 与你的所有者时区之间即时互转，支持将换算结果存入收件箱。",
     privacyNote: "全部换算使用本地时钟与 Intl API，无网络请求。",
     tags: ["Unix/ISO", "所有者时区", "离线可用"],
   },
@@ -109,18 +109,115 @@ export function formatTextStatsSummary(stats: TextStatsResult): string {
   ].join("\n");
 }
 
+export interface JsonInspectSuccess {
+  ok: true;
+  formatted: string;
+  minified: string;
+  topType: string;
+  keyCount: number;
+  maxDepth: number;
+}
+
+export interface JsonInspectFailure {
+  ok: false;
+  error: string;
+  line?: number;
+  column?: number;
+  snippet?: string;
+}
+
+function positionToLineCol(text: string, pos: number): { line: number; column: number } {
+  const safePos = Math.max(0, Math.min(pos, text.length));
+  let line = 1;
+  let lastBreak = -1;
+  for (let i = 0; i < safePos; i++) {
+    if (text.charCodeAt(i) === 10) {
+      line++;
+      lastBreak = i;
+    }
+  }
+  return { line, column: safePos - lastBreak };
+}
+
+function buildErrorSnippet(text: string, line: number, column: number): string {
+  const lines = text.split("\n");
+  const rawLine = lines[line - 1] ?? "";
+  const caretCol = Math.max(1, Math.min(column, rawLine.length + 1));
+  return `${line} | ${rawLine}\n${" ".repeat(String(line).length + 3 + caretCol - 1)}^`;
+}
+
+function translateJsonError(rawMsg: string): string {
+  if (/Unexpected end of JSON input/i.test(rawMsg)) {
+    return "JSON 内容意外提前结束（可能缺少闭合括号或引号）";
+  }
+  if (/Expected property name or '}'/i.test(rawMsg)) {
+    return "期望双引号包裹的属性名或闭合花括号 `}`（注意不能有多余尾逗号或单引号）";
+  }
+  if (/Expected double-quoted property name/i.test(rawMsg)) {
+    return "属性名必须使用双引号";
+  }
+  if (/Expected ',' or '}'/i.test(rawMsg)) {
+    return "对象成员之间缺少逗号 `,` 或闭合花括号 `}`";
+  }
+  if (/Expected ',' or ']'/i.test(rawMsg)) {
+    return "数组元素之间缺少逗号 `,` 或闭合方括号 `]`";
+  }
+  if (/Expected ':' after property name/i.test(rawMsg)) {
+    return "属性名后缺少冒号 `:`";
+  }
+  if (/Unterminated string/i.test(rawMsg)) {
+    return "字符串缺少闭合双引号";
+  }
+  if (/Bad control character/i.test(rawMsg)) {
+    return "字符串内包含未转义的控制字符或裸换行";
+  }
+  if (/Unexpected non-whitespace character after JSON/i.test(rawMsg)) {
+    return "JSON 根对象之后存在多余字符";
+  }
+  const tokenMatch = /Unexpected token '?([^',\s]+)'?/i.exec(rawMsg);
+  if (tokenMatch) {
+    return `遇到意外字符「${tokenMatch[1]}」`;
+  }
+  return "JSON 语法无效，请检查引号、逗号与括号配对";
+}
+
+export function formatJsonSummary(result: JsonInspectSuccess): string {
+  const preview =
+    result.formatted.length > 600 ? `${result.formatted.slice(0, 600)}\n…` : result.formatted;
+  return [
+    "【JSON 结构摘要】",
+    `类型：${result.topType} · 键总数：${result.keyCount} · 最大深度：${result.maxDepth}`,
+    preview,
+  ].join("\n");
+}
+
+export function formatTimestampSummary(
+  result: {
+    unixSeconds: number;
+    unixMillis: number;
+    utcIso: string;
+    localFormatted: string;
+  },
+  timeZone: string,
+): string {
+  return [
+    `【时间戳换算（${timeZone}）】`,
+    `本地时间：${result.localFormatted}`,
+    `ISO UTC：${result.utcIso}`,
+    `Unix 秒：${result.unixSeconds} · 毫秒：${result.unixMillis}`,
+  ].join("\n");
+}
+
 export function inspectJsonLocal(
   input: string,
   indent = 2,
-):
-  | { ok: true; formatted: string; minified: string; topType: string; keyCount: number; maxDepth: number }
-  | { ok: false; error: string } {
-  const trimmed = input.trim();
-  if (!trimmed) {
+): JsonInspectSuccess | JsonInspectFailure {
+  const normalized = input.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+  if (!normalized.trim()) {
     return { ok: false, error: "请粘贴 JSON 文本" };
   }
   try {
-    const parsed: unknown = JSON.parse(trimmed);
+    const parsed: unknown = JSON.parse(normalized);
     let keyCount = 0;
     const walk = (node: unknown, depth: number): number => {
       if (Array.isArray(node)) {
@@ -146,7 +243,35 @@ export function inspectJsonLocal(
       maxDepth,
     };
   } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : "JSON 语法无效" };
+    const rawMsg = err instanceof Error ? err.message : "";
+    const reason = translateJsonError(rawMsg);
+    const lcMatch = /line\s+(\d+)\s+column\s+(\d+)/i.exec(rawMsg);
+    const posMatch = /position\s+(\d+)/i.exec(rawMsg);
+    let line: number | undefined;
+    let column: number | undefined;
+    if (lcMatch) {
+      line = Number(lcMatch[1]);
+      column = Number(lcMatch[2]);
+    } else if (posMatch) {
+      const lc = positionToLineCol(normalized, Number(posMatch[1]));
+      line = lc.line;
+      column = lc.column;
+    } else if (/Unexpected end of JSON input/i.test(rawMsg)) {
+      const lc = positionToLineCol(normalized, normalized.length);
+      line = lc.line;
+      column = lc.column;
+    }
+
+    if (line !== undefined && column !== undefined) {
+      return {
+        ok: false,
+        error: `第 ${line} 行第 ${column} 列：${reason}`,
+        line,
+        column,
+        snippet: buildErrorSnippet(normalized, line, column),
+      };
+    }
+    return { ok: false, error: reason };
   }
 }
 

@@ -12,7 +12,9 @@ import {
   Wrench,
 } from "lucide-react";
 import Link from "next/link";
+import { useState } from "react";
 import type { Space } from "@/features/home/preview";
+import { SharedTimelineModal } from "@/shared/ui/timeline-modal";
 
 export function BrandMark({ size = 26 }: { size?: number }) {
   return (
@@ -40,13 +42,17 @@ export function SpaceRail({
   dark,
   onToggleDark,
   onOpenTimeline,
+  timeZone,
 }: {
   active: "home" | "toolbox" | "learning" | "research" | "projects" | "journal";
   dark: boolean;
   onToggleDark: () => void;
   onOpenSpace?: (space: Space) => void;
   onOpenTimeline?: () => void;
+  timeZone?: string;
 }) {
+  const [timelineOpen, setTimelineOpen] = useState(false);
+
   return (
     <aside className="rail">
       <Link href="/" aria-label="Evanthe Space" className="mark" title="Evanthe Space">
@@ -126,25 +132,20 @@ export function SpaceRail({
           <i />
         </Link>
 
-        {onOpenTimeline ? (
-          <button
-            type="button"
-            className="timeline-btn"
-            aria-label="时间线"
-            title="时间线"
-            onClick={onOpenTimeline}
-          >
-            <History />
-            <span>时间线</span>
-            <i />
-          </button>
-        ) : (
-          <Link href="/?open=timeline" className="timeline-btn" aria-label="时间线" title="时间线">
-            <History />
-            <span>时间线</span>
-            <i />
-          </Link>
-        )}
+        <button
+          type="button"
+          className="timeline-btn"
+          aria-label="时间线"
+          title="时间线"
+          onClick={() => {
+            if (onOpenTimeline) onOpenTimeline();
+            else setTimelineOpen(true);
+          }}
+        >
+          <History />
+          <span>时间线</span>
+          <i />
+        </button>
       </nav>
 
       <button
@@ -157,8 +158,11 @@ export function SpaceRail({
         {dark ? <Sun size={18} /> : <Moon size={18} />}
       </button>
       <div className="ver" aria-hidden="true">
-        EVANTHE SPACE · M5
+        EVANTHE SPACE · 2026
       </div>
+      {timelineOpen && !onOpenTimeline && (
+        <SharedTimelineModal close={() => setTimelineOpen(false)} timeZone={timeZone} />
+      )}
     </aside>
   );
 }

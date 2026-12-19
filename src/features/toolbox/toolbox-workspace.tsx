@@ -19,7 +19,9 @@ import { dayLabel, formatInZone, type Space } from "@/features/home/preview";
 import {
   analyzeText,
   convertTimestampLocal,
+  formatJsonSummary,
   formatTextStatsSummary,
+  formatTimestampSummary,
   inspectJsonLocal,
   TOOL_REGISTRY,
   type ToolKey,
@@ -69,7 +71,9 @@ export function ToolboxWorkspace({
   const favSet = new Set<ToolKey>(favorites);
   const visibleTools =
     filter === "favorites" ? TOOL_REGISTRY.filter((t) => favSet.has(t.key)) : TOOL_REGISTRY;
-  const activeTool = TOOL_REGISTRY.find((t) => t.key === activeKey) ?? TOOL_REGISTRY[0];
+  const activeTool =
+    visibleTools.find((t) => t.key === activeKey) ?? visibleTools[0] ?? null;
+  const displayedKey = activeTool?.key ?? null;
 
   function selectTool(key: ToolKey) {
     // Switching tools clears ephemeral inputs to guarantee zero hidden retention.
@@ -165,6 +169,7 @@ export function ToolboxWorkspace({
       <SpaceRail
         active="toolbox"
         dark={dark}
+        timeZone={timeZone}
         onToggleDark={() => setDark(!dark)}
         onOpenSpace={setPlannedModal}
       />
@@ -269,7 +274,7 @@ export function ToolboxWorkspace({
             <div className="tool-cards">
               {visibleTools.map((tool) => {
                 const isFav = favSet.has(tool.key);
-                const selected = tool.key === activeKey;
+                const selected = tool.key === displayedKey;
                 return (
                   <div
                     key={tool.key}
@@ -310,7 +315,8 @@ export function ToolboxWorkspace({
           )}
         </section>
 
-        {/* Active Local Tool Workbench */}
+        {/* Active Local Tool Workbench (hidden when current filter has zero tools) */}
+        {activeTool && (
         <section className="workbench" aria-label={`${activeTool.name}工作台`}>
           <div className="workbench-head">
             <div>
@@ -322,7 +328,7 @@ export function ToolboxWorkspace({
             <p className="hint">{activeTool.privacyNote}</p>
           </div>
 
-          {activeKey === "text-stats" && (
+          {displayedKey === "text-stats" && (
             <div className="workbench-grid">
               <div className="workbench-pane">
                 <div className="pane-bar">
@@ -413,7 +419,7 @@ export function ToolboxWorkspace({
             </div>
           )}
 
-          {activeKey === "json-explorer" && (
+          {displayedKey === "json-explorer" && (
             <div className="workbench-grid">
               <div className="workbench-pane">
                 <div className="pane-bar">
@@ -447,9 +453,10 @@ export function ToolboxWorkspace({
                 {!jsonResult ? (
                   <p className="muted py-6">输入 JSON 后即时校验并格式化。</p>
                 ) : !jsonResult.ok ? (
-                  <p role="alert" className="error">
-                    语法错误：{jsonResult.error}
-                  </p>
+                  <div role="alert" className="json-error-box">
+                    <p className="error">{jsonResult.error}</p>
+                    {jsonResult.snippet && <pre className="code-out error-snippet">{jsonResult.snippet}</pre>}
+                  </div>
                 ) : (
                   <>
                     <div className="json-meta">
@@ -474,6 +481,17 @@ export function ToolboxWorkspace({
                       >
                         复制压缩版
                       </button>
+                      <button
+                        type="button"
+                        className="btn primary"
+                        onClick={() => {
+                          setSaveError(null);
+                          setSaveConfirmText(formatJsonSummary(jsonResult));
+                        }}
+                      >
+                        <Inbox size={14} />
+                        存入收件箱
+                      </button>
                     </div>
                   </>
                 )}
@@ -481,7 +499,7 @@ export function ToolboxWorkspace({
             </div>
           )}
 
-          {activeKey === "time-converter" && (
+          {displayedKey === "time-converter" && (
             <div className="workbench-grid">
               <div className="workbench-pane">
                 <div className="pane-bar">
@@ -561,6 +579,17 @@ export function ToolboxWorkspace({
                         <Copy size={14} />
                         复制换算
                       </button>
+                      <button
+                        type="button"
+                        className="btn primary"
+                        onClick={() => {
+                          setSaveError(null);
+                          setSaveConfirmText(formatTimestampSummary(timeResult, timeZone));
+                        }}
+                      >
+                        <Inbox size={14} />
+                        存入收件箱
+                      </button>
                     </div>
                   </>
                 )}
@@ -568,12 +597,13 @@ export function ToolboxWorkspace({
             </div>
           )}
         </section>
+        )}
 
         <footer className="site-footer">
           <span>EVANTHE SPACE · TOOLBOX</span>
           <span className="sp" />
           <span className="m1-tz-label">{timeZone}</span>
-          <span>MILESTONE 3 · 本地工具清单</span>
+          <span>本地工具台 · 零上传</span>
         </footer>
       </main>
 

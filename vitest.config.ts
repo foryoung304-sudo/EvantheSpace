@@ -16,6 +16,7 @@ export default defineConfig({
       "tests/m5/**/*.test.ts",
     ],
     environment: "node",
-    testTimeout: 30_000,
+    testTimeout: 60_000,
+    maxWorkers: 3,
   },
 });

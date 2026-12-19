@@ -29,6 +29,7 @@ import type {
   LearningStepDto,
   NoteDto,
 } from "@/features/learning/server/types";
+import { AttachmentTray } from "@/shared/ui/attachment-tray";
 import { Modal } from "@/shared/ui/modal";
 import { BrandMark, SpaceRail } from "@/shared/ui/space-rail";
 
@@ -138,13 +139,17 @@ export function LearningWorkspace({
   const filteredLogs = stepFilter
     ? stepFilter === "__standalone__"
       ? logs.filter((l) => l.stepId === null)
-      : logs.filter((l) => l.stepId === stepFilter)
+      : stepFilter === "__linked__"
+        ? logs.filter((l) => l.stepId !== null)
+        : logs.filter((l) => l.stepId === stepFilter)
     : logs;
 
   const filteredNotes = stepFilter
     ? stepFilter === "__standalone__"
       ? notes.filter((n) => n.stepId === null)
-      : notes.filter((n) => n.stepId === stepFilter)
+      : stepFilter === "__linked__"
+        ? notes.filter((n) => n.stepId !== null)
+        : notes.filter((n) => n.stepId === stepFilter)
     : notes;
 
   async function handleAddStep(e: FormEvent) {
@@ -310,6 +315,7 @@ export function LearningWorkspace({
       <SpaceRail
         active="learning"
         dark={dark}
+        timeZone={timeZone}
         onToggleDark={() => setDark(!dark)}
         onOpenSpace={(space) => setModal({ kind: "space", space })}
       />
@@ -454,15 +460,7 @@ export function LearningWorkspace({
               {paths.length === 0 ? (
                 <div className="panel-card empty-card">
                   <Route size={20} aria-hidden="true" />
-                  <p>还没有学习路线。先创建一条路线，再把知识点拆成可推进的节点。</p>
-                  <button
-                    type="button"
-                    className="btn primary"
-                    onClick={() => setModal({ kind: "newPath" })}
-                  >
-                    <Plus size={14} />
-                    创建第一条路线
-                  </button>
+                  <p>还没有学习路线。点击上方「新建路线」创建第一条路线，再把知识点拆成可推进的节点。</p>
                 </div>
               ) : (
                 paths.map((p) => {
@@ -648,27 +646,26 @@ export function LearningWorkspace({
                 <span>按节点筛选</span>
                 <select value={stepFilter} onChange={(e) => setStepFilter(e.target.value)}>
                   <option value="">全部日志</option>
+                  <option value="__linked__">仅关联节点</option>
                   <option value="__standalone__">仅独立日志</option>
-                  {allSteps.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.pathTitle} / {s.title}
+                  {allSteps.length === 0 ? (
+                    <option value="__no_steps__" disabled>
+                      ── 暂无学习节点（请先在路线中添加） ──
                     </option>
-                  ))}
+                  ) : (
+                    allSteps.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.pathTitle} / {s.title}
+                      </option>
+                    ))
+                  )}
                 </select>
               </label>
             </div>
 
             {filteredLogs.length === 0 ? (
               <div className="empty-card py-6">
-                <p>当前筛选下还没有学习日志。</p>
-                <button
-                  type="button"
-                  className="btn primary"
-                  onClick={() => setModal({ kind: "newLog" })}
-                >
-                  <Plus size={14} />
-                  记录第一篇日志
-                </button>
+                <p>当前筛选下还没有学习日志。点击上方「写学习日志」即可开始记录。</p>
               </div>
             ) : (
               <div className="log-list">
@@ -706,12 +703,19 @@ export function LearningWorkspace({
                   <span>按节点筛选笔记</span>
                   <select value={stepFilter} onChange={(e) => setStepFilter(e.target.value)}>
                     <option value="">全部笔记</option>
+                    <option value="__linked__">仅关联节点</option>
                     <option value="__standalone__">仅独立笔记</option>
-                    {allSteps.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.pathTitle} / {s.title}
+                    {allSteps.length === 0 ? (
+                      <option value="__no_steps__" disabled>
+                        ── 暂无学习节点（请先在路线中添加） ──
                       </option>
-                    ))}
+                    ) : (
+                      allSteps.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.pathTitle} / {s.title}
+                        </option>
+                      ))
+                    )}
                   </select>
                 </label>
               </div>
@@ -719,15 +723,7 @@ export function LearningWorkspace({
               {filteredNotes.length === 0 ? (
                 <div className="panel-card empty-card">
                   <FileText size={20} aria-hidden="true" />
-                  <p>还没有知识笔记。把可以反复回看的理解整理成笔记，可在首页关注与速记中直接关联。</p>
-                  <button
-                    type="button"
-                    className="btn primary"
-                    onClick={() => setModal({ kind: "newNote" })}
-                  >
-                    <Plus size={14} />
-                    新建知识笔记
-                  </button>
+                  <p>还没有知识笔记。点击上方「新建笔记」，把可反复回看的理解沉淀下来并在首页双向关联。</p>
                 </div>
               ) : (
                 filteredNotes.map((n) => {
@@ -780,6 +776,15 @@ export function LearningWorkspace({
 
                 <div className="note-body-view">{activeNote.body}</div>
 
+                <AttachmentTray
+                  key={activeNote.id}
+                  itemId={activeNote.id}
+                  title="笔记附件（课件 PDF / 图片 / 文档）"
+                  emptyHint="可上传课程讲义 PDF、手写板图片、Markdown 或参考资料（支持在线阅读，单文件 ≤ 50 MiB）。"
+                  onUnauthorized={handleUnauthorized}
+                  onNotice={setNotice}
+                />
+
                 <NotePaperLinksSection
                   noteId={activeNote.id}
                   onUnauthorized={handleUnauthorized}
@@ -820,7 +825,7 @@ export function LearningWorkspace({
           <span>EVANTHE SPACE · LEARNING</span>
           <span className="sp" />
           <span className="m1-tz-label">{timeZone}</span>
-          <span>MILESTONE 3 · 路线 · 日志 · 笔记</span>
+          <span>学习路线 · 日志 · 笔记</span>
         </footer>
       </main>
 

@@ -13,6 +13,7 @@ import type {
 import type { NoteDto } from "@/features/learning/server/types";
 import type { ItemKind } from "@/server/db/schema";
 import { Modal } from "@/shared/ui/modal";
+import { SharedTimelineModal } from "@/shared/ui/timeline-modal";
 import {
   dayLabel,
   formatInZone,
@@ -212,7 +213,7 @@ export function Overlay(props: OverlayProps) {
 
   if (panel.kind === "timeline") {
     return (
-      <TimelineModal
+      <SharedTimelineModal
         close={close}
         timeZone={props.timeZone}
         onUnauthorized={props.onUnauthorized}
@@ -541,6 +542,13 @@ function SearchModal({
         spellCheck={false}
         className="mb-3"
         onChange={(e) => setQuery(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            e.preventDefault();
+            e.stopPropagation();
+            close();
+          }
+        }}
       />
 
       {error && (
@@ -613,185 +621,6 @@ function SearchModal({
 
       {!loading && !error && !matches.length && (
         <p className="muted py-6">{query.trim() ? "没有匹配内容" : "还没有已保存的记录"}</p>
-      )}
-    </Modal>
-  );
-}
-
-function TimelineModal({
-  close,
-  timeZone,
-  onUnauthorized,
-  onOpenSource,
-}: {
-  close: () => void;
-  timeZone: string;
-  onUnauthorized: () => void;
-  onOpenSource: (kind: ItemKind, id: string, meta?: { pathId?: string; projectId?: string }) => Promise<void>;
-}) {
-  const [scopeFilter, setScopeFilter] = useState<
-    "" | "focus_items" | "captures" | "learning" | "research" | "projects"
-  >("");
-  const [dateFilter, setDateFilter] = useState("");
-  const [events, setEvents] = useState<TimelineEventDto[]>([]);
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-
-  const fetchPage = useCallback(
-    async (cursor?: string) => {
-      if (cursor) setLoadingMore(true);
-      else setLoading(true);
-      setError(null);
-      try {
-        const params = new URLSearchParams({ limit: "15" });
-        if (scopeFilter === "learning" || scopeFilter === "research" || scopeFilter === "projects") {
-          params.set("module", scopeFilter);
-        } else if (scopeFilter) {
-          params.set("kind", scopeFilter);
-        }
-        if (dateFilter) params.set("date", dateFilter);
-        if (cursor) params.set("cursor", cursor);
-        const res = await fetch(`/api/timeline?${params.toString()}`);
-        if (res.status === 401) {
-          onUnauthorized();
-          return;
-        }
-        const data = (await res.json().catch(() => ({}))) as {
-          events?: TimelineEventDto[];
-          nextCursor?: string | null;
-          error?: string;
-        };
-        if (!res.ok || !data.events) {
-          setError(data.error || "时间线加载失败");
-          return;
-        }
-        const pageEvents = data.events;
-        setEvents((prev) => (cursor ? [...prev, ...pageEvents] : pageEvents));
-        setNextCursor(data.nextCursor ?? null);
-      } catch {
-        setError("网络异常，无法读取时间线");
-      } finally {
-        setLoading(false);
-        setLoadingMore(false);
-      }
-    },
-    [scopeFilter, dateFilter, onUnauthorized],
-  );
-
-  useEffect(() => {
-    void fetchPage();
-  }, [fetchPage]);
-
-  return (
-    <Modal title="时间线" close={close}>
-      <div className="tl-filters">
-        <div className="seg-tabs" role="tablist" aria-label="模块筛选">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={scopeFilter === ""}
-            onClick={() => setScopeFilter("")}
-          >
-            全部
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={scopeFilter === "focus_items"}
-            onClick={() => setScopeFilter("focus_items")}
-          >
-            每日关注
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={scopeFilter === "captures"}
-            onClick={() => setScopeFilter("captures")}
-          >
-            快速记录
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={scopeFilter === "learning"}
-            onClick={() => setScopeFilter("learning")}
-          >
-            学习空间
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={scopeFilter === "research"}
-            onClick={() => setScopeFilter("research")}
-          >
-            科研空间
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={scopeFilter === "projects"}
-            onClick={() => setScopeFilter("projects")}
-          >
-            项目空间
-          </button>
-        </div>
-
-        <label className="tl-date-filter">
-          <span>日期</span>
-          <input
-            type="date"
-            aria-label="按日期筛选时间线"
-            value={dateFilter}
-            onChange={(e) => setDateFilter(e.target.value)}
-          />
-          {dateFilter && (
-            <button type="button" className="link-btn" onClick={() => setDateFilter("")}>
-              清除
-            </button>
-          )}
-        </label>
-      </div>
-
-      {error && (
-        <div role="alert" className="state-banner mb-3">
-          <span>{error}</span>
-          <button type="button" className="link-btn" onClick={() => void fetchPage()}>
-            <RefreshCw size={13} />
-            重试
-          </button>
-        </div>
-      )}
-
-      {loading ? (
-        <p className="hint py-4">加载时间线…</p>
-      ) : (
-        <>
-          <ActivityList
-            events={events}
-            timeZone={timeZone}
-            emptyText={dateFilter || scopeFilter ? "当前筛选条件下没有动态" : "还没有动态"}
-            onSelectEvent={(ev) => {
-              void onOpenSource(ev.kind, ev.itemId, {
-                pathId: ev.pathId,
-                projectId: ev.projectId,
-              });
-            }}
-          />
-          {nextCursor && (
-            <div className="mt-4 flex justify-center">
-              <button
-                type="button"
-                className="btn"
-                disabled={loadingMore}
-                onClick={() => void fetchPage(nextCursor)}
-              >
-                {loadingMore ? "加载中…" : "加载更多"}
-              </button>
-            </div>
-          )}
-        </>
       )}
     </Modal>
   );

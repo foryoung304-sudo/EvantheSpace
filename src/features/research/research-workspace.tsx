@@ -14,6 +14,7 @@ import {
   Plus,
   RotateCcw,
   Trash2,
+  Upload,
   X,
   XCircle,
 } from "lucide-react";
@@ -27,6 +28,7 @@ import type {
   ResearchQuestionDto,
 } from "@/features/research/server/types";
 import type { ExperimentState } from "@/server/db/schema";
+import { AttachmentTray, formatBytes } from "@/shared/ui/attachment-tray";
 import { Modal } from "@/shared/ui/modal";
 import { BrandMark, SpaceRail } from "@/shared/ui/space-rail";
 
@@ -264,6 +266,7 @@ export function ResearchWorkspace({
       <SpaceRail
         active="research"
         dark={dark}
+        timeZone={timeZone}
         onToggleDark={() => setDark(!dark)}
         onOpenSpace={(space) => setModal({ kind: "space", space })}
       />
@@ -434,15 +437,7 @@ export function ResearchWorkspace({
               {questions.length === 0 ? (
                 <div className="panel-card empty-card">
                   <FlaskConical size={20} aria-hidden="true" />
-                  <p>还没有研究问题。先明确要验证的假设，再关联支撑文献与多次实验。</p>
-                  <button
-                    type="button"
-                    className="btn primary"
-                    onClick={() => setModal({ kind: "newQuestion" })}
-                  >
-                    <Plus size={14} />
-                    创建第一个研究问题
-                  </button>
+                  <p>还没有研究问题。点击上方「新建问题」明确要验证的假设，再关联支撑文献与多次实验。</p>
                 </div>
               ) : (
                 questions.map((q) => (
@@ -831,6 +826,15 @@ export function ResearchWorkspace({
                     </ul>
                   </section>
                 )}
+
+                <AttachmentTray
+                  key={activeExp.id}
+                  itemId={activeExp.id}
+                  title="实验附件（PDF / 图表 / 配置 / 数据样本）"
+                  emptyHint="可上传实验报告 PDF、结果曲线图、Markdown、JSON、CSV（单文件 ≤ 50 MiB）。"
+                  onUnauthorized={handleUnauthorized}
+                  onNotice={setNotice}
+                />
               </section>
             )}
           </section>
@@ -843,15 +847,7 @@ export function ResearchWorkspace({
               {papers.length === 0 ? (
                 <div className="panel-card empty-card">
                   <BookMarked size={20} aria-hidden="true" />
-                  <p>论文库还是空的。支持带 DOI 自动去重，也支持录入无 DOI 的技术报告与预印本。</p>
-                  <button
-                    type="button"
-                    className="btn primary"
-                    onClick={() => setModal({ kind: "newPaper" })}
-                  >
-                    <Plus size={14} />
-                    收录第一篇论文
-                  </button>
+                  <p>论文库还是空的。点击上方「收录论文」上传 PDF 原文或录入文献，支持 DOI 自动去重与无 DOI 预印本。</p>
                 </div>
               ) : (
                 papers.map((p) => (
@@ -905,6 +901,15 @@ export function ResearchWorkspace({
                 </div>
 
                 {activePaper.notes && <div className="note-body-view">{activePaper.notes}</div>}
+
+                <AttachmentTray
+                  key={activePaper.id}
+                  itemId={activePaper.id}
+                  title="论文 PDF 与附件"
+                  emptyHint="可直接拖拽或上传论文 PDF 原文、补充材料、图表或阅读摘录（支持在线阅读，单文件 ≤ 50 MiB）。"
+                  onUnauthorized={handleUnauthorized}
+                  onNotice={setNotice}
+                />
 
                 <section className="backlinks-box" aria-label="引用此论文的记录">
                   <div className="kicker">
@@ -1109,7 +1114,7 @@ export function ResearchWorkspace({
           <span>EVANTHE SPACE · RESEARCH</span>
           <span className="sp" />
           <span className="m1-tz-label">{timeZone}</span>
-          <span>MILESTONE 4 · 论文 · 问题 · 锁定版本实验</span>
+          <span>论文 · 问题 · 锁定版本实验</span>
         </footer>
       </main>
 
@@ -1276,14 +1281,30 @@ function NewPaperModal({
   const [publishedYear, setPublishedYear] = useState("");
   const [doi, setDoi] = useState("");
   const [notes, setNotes] = useState("");
+  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
+  const [statusText, setStatusText] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [duplicate, setDuplicate] = useState<PaperDto | null>(null);
+
+  function addPickedFiles(fileList: FileList | null) {
+    if (!fileList || fileList.length === 0) return;
+    const picked = Array.from(fileList);
+    setPendingFiles((prev) => [...prev, ...picked]);
+    if (!title.trim()) {
+      const firstPdf = picked.find((f) => f.name.toLowerCase().endsWith(".pdf")) ?? picked[0];
+      if (firstPdf) {
+        const cleanTitle = firstPdf.name.replace(/\.[^.]+$/, "").replace(/[_-]+/g, " ").trim();
+        if (cleanTitle) setTitle(cleanTitle);
+      }
+    }
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!title.trim() || busy) return;
     setBusy(true);
+    setStatusText("保存文献信息…");
     setError(null);
     setDuplicate(null);
     try {
@@ -1312,16 +1333,79 @@ function NewPaperModal({
         if (data.existingPaper) setDuplicate(data.existingPaper);
         return;
       }
+
+      if (pendingFiles.length > 0) {
+        const failedNames: string[] = [];
+        for (let i = 0; i < pendingFiles.length; i++) {
+          const f = pendingFiles[i];
+          setStatusText(`校验上传 PDF/附件 ${i + 1}/${pendingFiles.length}…`);
+          const form = new FormData();
+          form.set("itemId", data.paper.id);
+          form.set("file", f);
+          const up = await fetch("/api/files", { method: "POST", body: form });
+          if (up.status === 401) {
+            onUnauthorized();
+            return;
+          }
+          if (!up.ok) {
+            const upData = (await up.json().catch(() => ({}))) as { error?: string };
+            failedNames.push(`${f.name}(${upData.error || "失败"})`);
+          }
+        }
+        if (failedNames.length > 0) {
+          await onCreated(data.paper);
+          setError(`论文已收录，但部分附件未上传：${failedNames.join("、")}`);
+          return;
+        }
+      }
+
       await onCreated(data.paper);
       close();
     } finally {
       setBusy(false);
+      setStatusText(null);
     }
   }
 
   return (
-    <Modal title="收录论文" close={close} dirty={!!title}>
+    <Modal title="收录论文" close={close} dirty={!!title || pendingFiles.length > 0}>
       <form className="settings-form" onSubmit={handleSubmit}>
+        <div className="settings-field">
+          <span>论文 PDF / 附件（可选，选 PDF 自动预填标题）</span>
+          <label className="upload-dropzone">
+            <Upload size={15} aria-hidden="true" />
+            <span>选择或拖拽 PDF、图片、Markdown、JSON（单文件 ≤ 50 MiB）</span>
+            <input
+              type="file"
+              multiple
+              accept=".pdf,application/pdf,image/png,image/jpeg,image/webp,image/avif,.md,.txt,.json,.csv"
+              aria-label="选择论文 PDF 或附件"
+              style={{ display: "none" }}
+              onChange={(e) => {
+                addPickedFiles(e.target.files);
+                e.target.value = "";
+              }}
+            />
+          </label>
+          {pendingFiles.length > 0 && (
+            <ul className="pending-file-list">
+              {pendingFiles.map((f, idx) => (
+                <li key={`${f.name}-${idx}`}>
+                  <span className="excerpt">{f.name}</span>
+                  <span className="mono">{formatBytes(f.size)}</span>
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    aria-label={`取消待上传 ${f.name}`}
+                    onClick={() => setPendingFiles((prev) => prev.filter((_, i) => i !== idx))}
+                  >
+                    <X size={13} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
         <label className="settings-field">
           <span>论文标题</span>
           <input
@@ -1380,7 +1464,7 @@ function NewPaperModal({
             取消
           </button>
           <button type="submit" className="primary" disabled={busy || !title.trim()}>
-            {busy ? "保存中…" : "收录论文"}
+            {statusText ?? (busy ? "保存中…" : "收录论文")}
           </button>
         </div>
       </form>

@@ -6,11 +6,13 @@ export function Modal({
   close,
   children,
   dirty = false,
+  wide = false,
 }: {
   title: string;
   close: () => void;
   children: ReactNode;
   dirty?: boolean;
+  wide?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   useLayoutEffect(() => {
@@ -23,6 +25,7 @@ export function Modal({
   return (
     <dialog
       ref={ref}
+      className={wide ? "modal-wide" : undefined}
       aria-labelledby="modal-title"
       onCancel={(event) => {
         event.preventDefault();
