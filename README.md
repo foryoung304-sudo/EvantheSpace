@@ -79,6 +79,7 @@ npm run test:e2e
 | 单所有者、文件归属、私人导出与恢复 | [安全设计](docs/SECURITY.md) |
 | Token、视觉方向和首页交互 | [设计系统](docs/DESIGN_SYSTEM.md) |
 | 阶段任务、验收与测试 | [路线图](docs/ROADMAP.md) |
+| 本机 Docker + Tailscale、PWA、自动备份与 GCP 迁移 | [部署与云端迁移指南](docs/DEPLOYMENT_AND_MIGRATION.md) |
 | 决策依据和复查条件 | [模块化单体](docs/adr/001-modular-monolith.md)、[隐私边界](docs/adr/002-privacy.md)、[数据可迁移性](docs/adr/003-portability.md) |
 
 ## 仓库与数据

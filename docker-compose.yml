@@ -34,15 +34,19 @@ services:
       HOSTNAME: "0.0.0.0"
       NEXT_TELEMETRY_DISABLED: "1"
       DATABASE_URL_FILE: /run/secrets/app_database_url
+      DATABASE_SSL: "${DATABASE_SSL:-off}"
+      DATABASE_POOL_MAX: "${DATABASE_POOL_MAX:-10}"
+      STORAGE_DRIVER: "${STORAGE_DRIVER:-local}"
       PRIVATE_STORAGE_DIR: /var/lib/evanthe-space/files
-      APP_ORIGIN: "${APP_ORIGIN:?APP_ORIGIN must be set to your HTTPS origin}"
+      APP_ORIGIN: "${APP_ORIGIN:?APP_ORIGIN must be set to your primary origin}"
+      APP_ORIGINS: "${APP_ORIGINS:-}"
       ALLOW_INSECURE_LOCAL_COOKIE: "${ALLOW_INSECURE_LOCAL_COOKIE:-0}"
     secrets:
       - app_database_url
     volumes:
       - private_files:/var/lib/evanthe-space/files
     ports:
-      # Loopback only; expose remotely only via host TLS reverse proxy + private VPN.
+      # Loopback only; expose remotely only via Tailscale Serve or host TLS reverse proxy.
       - "127.0.0.1:3000:3000"
     networks:
       - edge
@@ -52,6 +56,18 @@ services:
       - /tmp
     security_opt:
       - no-new-privileges:true
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/api/health').then((r)=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
 
 networks:
   edge:

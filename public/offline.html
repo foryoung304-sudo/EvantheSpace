@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#17211B">
+  <title>Evanthe Space · 当前离线</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #e9ebe4;
+      --panel: #f7f7f1;
+      --ink: #17211b;
+      --ink2: #435047;
+      --line: #c9cdc0;
+      --accent: #c05f1e;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #101511;
+        --panel: #1a211c;
+        --ink: #edf0e8;
+        --ink2: #c3cabd;
+        --line: #333d35;
+        --accent: #e08a45;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100dvh;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif;
+    }
+    main {
+      width: 100%;
+      max-width: 400px;
+      padding: 28px 24px;
+      border-radius: 20px;
+      border: 1px solid var(--line);
+      background: var(--panel);
+      text-align: center;
+    }
+    .mark {
+      width: 52px;
+      height: 52px;
+      margin: 0 auto 14px;
+      display: block;
+    }
+    h1 {
+      margin: 0 0 10px;
+      font-size: 20px;
+      font-weight: 700;
+    }
+    p {
+      margin: 0 0 20px;
+      font-size: 14px;
+      line-height: 1.65;
+      color: var(--ink2);
+    }
+    button {
+      min-height: 44px;
+      padding: 0 22px;
+      border: 0;
+      border-radius: 999px;
+      background: var(--accent);
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <svg class="mark" aria-hidden="true" viewBox="0 0 44 44" fill="none">
+      <rect width="44" height="44" rx="12" fill="#17211B"/>
+      <ellipse cx="22" cy="22" rx="14.5" ry="6.6" transform="rotate(-26 22 22)" stroke="#E08A45" stroke-width="1.65"/>
+      <path d="M22 10L23.9 20.1L34 22L23.9 23.9L22 34L20.1 23.9L10 22L20.1 20.1Z" fill="#F7F7F1"/>
+      <circle cx="31.8" cy="14.4" r="2.4" fill="#E08A45"/>
+    </svg>
+    <h1>暂时无法连接到私人空间</h1>
+    <p>为保障隐私，Evanthe Space 不会在浏览器缓存你的私密记录。请确认本机服务与 Tailscale 已连接后重试。</p>
+    <button type="button" onclick="location.reload()">重新连接</button>
+  </main>
+</body>
+</html>

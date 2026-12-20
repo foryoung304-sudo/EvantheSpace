@@ -20,7 +20,7 @@ export function assertSameOrigin(request: Request): NextResponse | null {
       { status: 403, headers: PRIVATE_NO_STORE_HEADERS },
     );
   }
-  const { appOrigin } = getServerConfig();
+  const { allowedOrigins } = getServerConfig();
   let parsedOrigin: string;
   try {
     parsedOrigin = new URL(originHeader).origin;
@@ -30,7 +30,7 @@ export function assertSameOrigin(request: Request): NextResponse | null {
       { status: 403, headers: PRIVATE_NO_STORE_HEADERS },
     );
   }
-  if (parsedOrigin !== appOrigin) {
+  if (!allowedOrigins.includes(parsedOrigin)) {
     return NextResponse.json(
       { error: "跨站请求已被拒绝" },
       { status: 403, headers: PRIVATE_NO_STORE_HEADERS },

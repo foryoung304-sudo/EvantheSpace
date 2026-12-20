@@ -4,7 +4,7 @@ import type { PGlite } from "@electric-sql/pglite";
 import { drizzle as drizzlePg, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import { drizzle as drizzlePglite } from "drizzle-orm/pglite";
 import { Pool } from "pg";
-import { getDatabaseUrl } from "../config";
+import { getDatabasePoolMax, getDatabaseSslMode, getDatabaseUrl } from "../config";
 import * as schema from "./schema";
 
 export type AppDatabase = NodePgDatabase<typeof schema>;
@@ -66,11 +66,19 @@ async function openPglite(rawUrl: string): Promise<DatabaseHandle> {
 }
 
 async function openPostgres(rawUrl: string): Promise<DatabaseHandle> {
+  const sslMode = getDatabaseSslMode();
+  const ssl =
+    sslMode === "require"
+      ? { rejectUnauthorized: true }
+      : sslMode === "no-verify"
+        ? { rejectUnauthorized: false }
+        : undefined;
   const pool = new Pool({
     connectionString: rawUrl,
-    max: 10,
+    max: getDatabasePoolMax(),
     idleTimeoutMillis: 30_000,
     connectionTimeoutMillis: 5_000,
+    ...(ssl ? { ssl } : {}),
   });
   pool.on("connect", (client) => {
     void client.query("SET TIME ZONE 'UTC'");

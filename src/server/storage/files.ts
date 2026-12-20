@@ -1,5 +1,4 @@
 import crypto from "node:crypto";
-import fs from "node:fs";
 import path from "node:path";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import type { AppDatabase } from "../db";
@@ -10,6 +9,7 @@ import {
   items,
   journalEntries,
 } from "../db/schema";
+import { type BlobBackend, LocalFsBlobBackend, resolveSafeBlobPath } from "./blob-backend";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ALLOWED_PARENT_SET = new Set<string>(ATTACHMENT_PARENT_KINDS);
@@ -243,22 +243,7 @@ export function detectAllowedMediaType(
 }
 
 export function resolveSafeStoragePath(rootDir: string, storageKey: string): string {
-  if (!isValidUuid(storageKey)) {
-    throw new Error("Invalid storage key");
-  }
-  const resolvedRoot = path.resolve(rootDir);
-  const fullPath = path.resolve(resolvedRoot, storageKey);
-  const relative = path.relative(resolvedRoot, fullPath);
-  if (!relative || relative.startsWith("..") || path.isAbsolute(relative)) {
-    throw new Error("Path traversal blocked");
-  }
-  if (fs.existsSync(fullPath)) {
-    const stat = fs.lstatSync(fullPath);
-    if (stat.isSymbolicLink() || !stat.isFile()) {
-      throw new Error("Symlink or non-regular file blocked");
-    }
-  }
-  return fullPath;
+  return resolveSafeBlobPath(rootDir, storageKey);
 }
 
 export function sha256Hex(bytes: Buffer): string {
@@ -267,21 +252,22 @@ export function sha256Hex(bytes: Buffer): string {
 
 export class PrivateFileStore {
   readonly rootDir: string;
+  readonly backend: BlobBackend;
 
-  constructor(rootDir: string) {
-    this.rootDir = path.resolve(rootDir);
+  constructor(rootDirOrBackend: string | BlobBackend) {
+    this.backend =
+      typeof rootDirOrBackend === "string"
+        ? new LocalFsBlobBackend(rootDirOrBackend)
+        : rootDirOrBackend;
+    this.rootDir = this.backend.rootDir;
   }
 
   private ensureRoot(): void {
-    fs.mkdirSync(this.rootDir, { recursive: true });
-    const stat = fs.lstatSync(this.rootDir);
-    if (stat.isSymbolicLink() || !stat.isDirectory()) {
-      throw new Error("Private storage root must be a real directory");
-    }
+    this.backend.ensureReady();
   }
 
   resolvePath(storageKey: string): string {
-    return resolveSafeStoragePath(this.rootDir, storageKey);
+    return this.backend.resolvePath(storageKey);
   }
 
   async stageAndAttach(
@@ -338,15 +324,11 @@ export class PrivateFileStore {
       updatedAt: now,
     });
 
-    const targetPath = this.resolvePath(storageKey);
-    const tmpPath = path.join(this.rootDir, `.tmp-${storageKey}`);
-
     try {
-      fs.writeFileSync(tmpPath, input.bytes, { flag: "wx", mode: 0o600 });
-      fs.renameSync(tmpPath, targetPath);
+      this.backend.writeAtomic(storageKey, input.bytes);
 
       // Verify persisted file matches expected digest before transitioning to ready.
-      const diskBytes = fs.readFileSync(targetPath);
+      const diskBytes = this.backend.readAll(storageKey);
       if (diskBytes.length !== input.bytes.length || sha256Hex(diskBytes) !== digest) {
         throw new Error("Written file checksum mismatch");
       }
@@ -378,16 +360,9 @@ export class PrivateFileStore {
         },
       };
     } catch {
-      if (fs.existsSync(tmpPath)) {
-        try {
-          fs.unlinkSync(tmpPath);
-        } catch {}
-      }
-      if (fs.existsSync(targetPath)) {
-        try {
-          fs.unlinkSync(targetPath);
-        } catch {}
-      }
+      try {
+        this.backend.removeIfExists(storageKey);
+      } catch {}
       await db
         .update(files)
         .set({ state: "pending_delete", itemId: null, journalEntryId: null, updatedAt: new Date() })
@@ -474,14 +449,10 @@ export class PrivateFileStore {
       updatedAt: now,
     });
 
-    const targetPath = this.resolvePath(storageKey);
-    const tmpPath = path.join(this.rootDir, `.tmp-${storageKey}`);
-
     try {
-      fs.writeFileSync(tmpPath, input.bytes, { flag: "wx", mode: 0o600 });
-      fs.renameSync(tmpPath, targetPath);
+      this.backend.writeAtomic(storageKey, input.bytes);
 
-      const diskBytes = fs.readFileSync(targetPath);
+      const diskBytes = this.backend.readAll(storageKey);
       if (diskBytes.length !== input.bytes.length || sha256Hex(diskBytes) !== digest) {
         throw new Error("Written journal photo checksum mismatch");
       }
@@ -521,16 +492,9 @@ export class PrivateFileStore {
         },
       };
     } catch {
-      if (fs.existsSync(tmpPath)) {
-        try {
-          fs.unlinkSync(tmpPath);
-        } catch {}
-      }
-      if (fs.existsSync(targetPath)) {
-        try {
-          fs.unlinkSync(targetPath);
-        } catch {}
-      }
+      try {
+        this.backend.removeIfExists(storageKey);
+      } catch {}
       await db
         .update(files)
         .set({ state: "pending_delete", itemId: null, journalEntryId: null, updatedAt: new Date() })
@@ -564,15 +528,8 @@ export class PrivateFileStore {
     const row = rows[0];
     if (!row?.itemId || !ALLOWED_PARENT_SET.has(row.parentKind)) return null;
 
-    let filePath: string;
-    try {
-      filePath = this.resolvePath(row.storageKey);
-    } catch {
-      return null;
-    }
-    if (!fs.existsSync(filePath)) return null;
-    const stat = fs.lstatSync(filePath);
-    if (stat.isSymbolicLink() || !stat.isFile() || stat.size !== row.byteSize) return null;
+    const stat = this.backend.statRegularFile(row.storageKey);
+    if (!stat || stat.size !== row.byteSize) return null;
 
     return {
       file: {
@@ -586,7 +543,7 @@ export class PrivateFileStore {
         itemId: row.itemId,
         journalEntryId: null,
       },
-      filePath,
+      filePath: stat.filePath,
     };
   }
 
@@ -630,7 +587,7 @@ export class PrivateFileStore {
   ): Promise<{ file: StoredFileRecord; bytes: Buffer } | null> {
     const located = await this.locateReadyFile(db, fileId);
     if (!located) return null;
-    const bytes = fs.readFileSync(located.filePath);
+    const bytes = this.backend.readAll(located.file.storageKey);
     if (bytes.length !== located.file.byteSize || sha256Hex(bytes) !== located.file.sha256) {
       return null;
     }
@@ -664,15 +621,8 @@ export class PrivateFileStore {
       return null;
     }
 
-    let filePath: string;
-    try {
-      filePath = this.resolvePath(row.storageKey);
-    } catch {
-      return null;
-    }
-    if (!fs.existsSync(filePath)) return null;
-    const stat = fs.lstatSync(filePath);
-    if (stat.isSymbolicLink() || !stat.isFile() || stat.size !== row.byteSize) return null;
+    const stat = this.backend.statRegularFile(row.storageKey);
+    if (!stat || stat.size !== row.byteSize) return null;
 
     return {
       file: {
@@ -686,7 +636,7 @@ export class PrivateFileStore {
         itemId: null,
         journalEntryId: row.journalEntryId,
       },
-      filePath,
+      filePath: stat.filePath,
     };
   }
 
@@ -700,7 +650,7 @@ export class PrivateFileStore {
   ): Promise<{ file: StoredFileRecord; bytes: Buffer } | null> {
     const located = await this.locateReadyJournalFile(db, fileId);
     if (!located) return null;
-    const bytes = fs.readFileSync(located.filePath);
+    const bytes = this.backend.readAll(located.file.storageKey);
     if (bytes.length !== located.file.byteSize || sha256Hex(bytes) !== located.file.sha256) {
       return null;
     }
@@ -761,10 +711,7 @@ export class PrivateFileStore {
 
     let physicalRemoved = false;
     try {
-      const fullPath = this.resolvePath(target.storageKey);
-      if (fs.existsSync(fullPath)) {
-        fs.unlinkSync(fullPath);
-      }
+      this.backend.removeIfExists(target.storageKey);
       physicalRemoved = true;
       await db.delete(files).where(and(eq(files.id, fileId), eq(files.state, "pending_delete")));
     } catch {
@@ -798,10 +745,7 @@ export class PrivateFileStore {
 
     let physicalRemoved = false;
     try {
-      const fullPath = this.resolvePath(target.storageKey);
-      if (fs.existsSync(fullPath)) {
-        fs.unlinkSync(fullPath);
-      }
+      this.backend.removeIfExists(target.storageKey);
       physicalRemoved = true;
       await db.delete(files).where(and(eq(files.id, fileId), eq(files.state, "pending_delete")));
     } catch {
@@ -816,10 +760,7 @@ export class PrivateFileStore {
     let purged = 0;
     for (const row of pending) {
       try {
-        const fullPath = this.resolvePath(row.storageKey);
-        if (fs.existsSync(fullPath)) {
-          fs.unlinkSync(fullPath);
-        }
+        this.backend.removeIfExists(row.storageKey);
         await db.delete(files).where(eq(files.id, row.id));
         purged++;
       } catch {

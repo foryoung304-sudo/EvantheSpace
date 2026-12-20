@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import readline from "node:readline";
 import { initOwner, resetOwnerPassword } from "../auth/service";
 import { createPortableExport } from "../backup/export";
@@ -71,6 +72,25 @@ function getFlag(args: string[], name: string): string | undefined {
   return args[index + 1];
 }
 
+async function resolveBackupPassphrase(
+  args: string[],
+  label: string,
+  confirmIfTty: boolean,
+): Promise<string> {
+  const fileFlag = getFlag(args, "--passphrase-file");
+  if (fileFlag) {
+    if (fileFlag === "-") {
+      return readHiddenStdin("");
+    }
+    const content = fs.readFileSync(fileFlag, "utf8").replace(/\r?\n$/, "");
+    if (!content) {
+      throw new Error(`口令文件为空: ${fileFlag}`);
+    }
+    return content;
+  }
+  return confirmIfTty ? readConfirmedPassphrase(label) : readHiddenStdin(`${label}（输入不回显）：`);
+}
+
 async function main(): Promise<void> {
   const [command, ...args] = process.argv.slice(2);
   if (!command || command === "--help" || command === "-h") {
@@ -81,8 +101,8 @@ async function main(): Promise<void> {
         "  init-owner [--tz Asia/Shanghai]                 初始化唯一所有者（终端无回显输入口令）",
         "  reset-password                                  重置所有者口令并注销所有会话",
         "  export --out <path>                             生成加密便携导出包（含 Journal 确认提示）",
-        "  backup --out <path>                             生成加密恢复备份包",
-        "  restore --in <path>                             在隔离目标库与目录恢复备份并清会话",
+        "  backup --out <path> [--passphrase-file <file|->] 生成加密恢复备份包（支持无人值守定时备份）",
+        "  restore --in <path> [--passphrase-file <file|->] 在隔离目标库与目录恢复备份并清会话",
       ].join("\n"),
     );
     return;
@@ -148,7 +168,7 @@ async function main(): Promise<void> {
     if (command === "backup") {
       const outPath = getFlag(args, "--out");
       if (!outPath) throw new Error("请通过 --out 指定备份文件路径（仓库外路径）");
-      const passphrase = await readConfirmedPassphrase("备份加密口令");
+      const passphrase = await resolveBackupPassphrase(args, "备份加密口令", true);
       const res = await createRecoveryBackup(handle.db, getPrivateStorageDir(), outPath, passphrase);
       console.log(
         `恢复备份完成：items=${res.itemCount}, files=${res.fileCount}, sha256=${res.sha256}`,
@@ -159,7 +179,7 @@ async function main(): Promise<void> {
     if (command === "restore") {
       const inPath = getFlag(args, "--in");
       if (!inPath) throw new Error("请通过 --in 指定备份文件路径");
-      const passphrase = await readHiddenStdin("备份解密口令（输入不回显）：");
+      const passphrase = await resolveBackupPassphrase(args, "备份解密口令", false);
       const res = await restoreRecoveryBackup(handle, getPrivateStorageDir(), inPath, passphrase);
       console.log(
         `恢复并核验通过：items=${res.itemCount}, files=${res.fileCount}, sessionsCleared=${res.sessionsCleared}`,

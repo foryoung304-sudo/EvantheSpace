@@ -1,10 +1,17 @@
 import fs from "node:fs";
 import path from "node:path";
 
+export type DatabaseSslMode = "off" | "require" | "no-verify";
+export type StorageDriver = "local";
+
 export interface ServerConfig {
   databaseUrl: string;
+  databaseSslMode: DatabaseSslMode;
+  databasePoolMax: number;
+  storageDriver: StorageDriver;
   privateStorageDir: string;
   appOrigin: string;
+  allowedOrigins: string[];
   useHostCookiePrefix: boolean;
   cookieSecure: boolean;
 }
@@ -29,6 +36,25 @@ export function getMigrationDatabaseUrl(): string {
   );
 }
 
+export function getDatabaseSslMode(): DatabaseSslMode {
+  const raw = (process.env.DATABASE_SSL || "off").trim().toLowerCase();
+  if (raw === "require" || raw === "true" || raw === "1") return "require";
+  if (raw === "no-verify" || raw === "insecure") return "no-verify";
+  return "off";
+}
+
+export function getDatabasePoolMax(): number {
+  const parsed = Number.parseInt(process.env.DATABASE_POOL_MAX || "", 10);
+  if (!Number.isFinite(parsed) || parsed < 1) return 10;
+  return Math.min(parsed, 50);
+}
+
+export function getStorageDriver(): StorageDriver {
+  const raw = (process.env.STORAGE_DRIVER || "local").trim().toLowerCase();
+  if (raw === "local") return "local";
+  throw new Error(`Unsupported STORAGE_DRIVER: ${raw}`);
+}
+
 export function getPrivateStorageDir(): string {
   const configured = process.env.PRIVATE_STORAGE_DIR?.trim();
   if (!configured) {
@@ -43,17 +69,42 @@ export function getAppOrigin(): string {
   return url.origin;
 }
 
+/**
+ * Returns normalized allowlisted origins for CSRF/Origin validation.
+ * Always includes APP_ORIGIN plus any comma-separated entries in APP_ORIGINS
+ * (e.g. dual local loopback + Tailscale HTTPS, or GCP cutover domain).
+ */
+export function getAllowedOrigins(): string[] {
+  const primary = getAppOrigin();
+  const seen = new Set<string>([primary]);
+  const extraRaw = process.env.APP_ORIGINS?.trim();
+  if (extraRaw) {
+    for (const part of extraRaw.split(",")) {
+      const trimmed = part.trim();
+      if (!trimmed) continue;
+      const parsed = new URL(trimmed).origin;
+      seen.add(parsed);
+    }
+  }
+  return Array.from(seen);
+}
+
 export function getServerConfig(): ServerConfig {
   const appOrigin = getAppOrigin();
-  const isHttps = appOrigin.startsWith("https://");
+  const allowedOrigins = getAllowedOrigins();
+  const allHttps = allowedOrigins.every((origin) => origin.startsWith("https://"));
   const allowInsecureLocal = process.env.ALLOW_INSECURE_LOCAL_COOKIE === "1";
-  const cookieSecure = isHttps || !allowInsecureLocal;
+  const cookieSecure = allHttps || !allowInsecureLocal;
   return {
     databaseUrl: getDatabaseUrl(),
+    databaseSslMode: getDatabaseSslMode(),
+    databasePoolMax: getDatabasePoolMax(),
+    storageDriver: getStorageDriver(),
     privateStorageDir: process.env.PRIVATE_STORAGE_DIR?.trim()
       ? path.resolve(process.env.PRIVATE_STORAGE_DIR.trim())
       : "",
     appOrigin,
+    allowedOrigins,
     useHostCookiePrefix: cookieSecure,
     cookieSecure,
   };

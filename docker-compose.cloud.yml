@@ -1,0 +1,49 @@
+# Cloud / Managed-Database Compose Profile (e.g. GCP Cloud SQL + Persistent Disk / GCS FUSE)
+# Usage on GCP VM with external Cloud SQL (no local db container needed):
+#   docker compose -f docker-compose.cloud.yml --env-file /etc/evanthe/cloud.env up -d --build
+services:
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      PORT: "${PORT:-3000}"
+      HOSTNAME: "0.0.0.0"
+      NEXT_TELEMETRY_DISABLED: "1"
+      DATABASE_URL_FILE: /run/secrets/app_database_url
+      DATABASE_SSL: "${DATABASE_SSL:-require}"
+      DATABASE_POOL_MAX: "${DATABASE_POOL_MAX:-10}"
+      STORAGE_DRIVER: "${STORAGE_DRIVER:-local}"
+      PRIVATE_STORAGE_DIR: /var/lib/evanthe-space/files
+      APP_ORIGIN: "${APP_ORIGIN:?APP_ORIGIN must be set to your HTTPS origin}"
+      APP_ORIGINS: "${APP_ORIGINS:-}"
+      ALLOW_INSECURE_LOCAL_COOKIE: "0"
+    secrets:
+      - app_database_url
+    volumes:
+      - ${EVANTHE_FILES_DIR:?Set EVANTHE_FILES_DIR to persistent disk or GCS FUSE mount}:/var/lib/evanthe-space/files
+    ports:
+      - "127.0.0.1:3000:3000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/api/health').then((r)=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+secrets:
+  app_database_url:
+    file: ${EVANTHE_SECRETS_DIR:?Set EVANTHE_SECRETS_DIR outside repo}/app_database_url.txt
