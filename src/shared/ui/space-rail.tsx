@@ -2,6 +2,7 @@
 
 import {
   BookOpen,
+  Ellipsis,
   FlaskConical,
   FolderClosed,
   History,
@@ -12,7 +13,7 @@ import {
   Wrench,
 } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Space } from "@/features/home/preview";
 import { SharedTimelineModal } from "@/shared/ui/timeline-modal";
 
@@ -52,6 +53,35 @@ export function SpaceRail({
   timeZone?: string;
 }) {
   const [timelineOpen, setTimelineOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    function onPointerDown(e: MouseEvent) {
+      if (!moreRef.current?.contains(e.target as Node)) {
+        setMoreOpen(false);
+      }
+    }
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === "Escape") setMoreOpen(false);
+    }
+    document.addEventListener("mousedown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [moreOpen]);
+
+  const moreActive = active === "toolbox" || active === "journal";
+  const moreColor = active === "journal" ? "var(--journal)" : "var(--toolbox)";
+
+  function openTimeline() {
+    setMoreOpen(false);
+    if (onOpenTimeline) onOpenTimeline();
+    else setTimelineOpen(true);
+  }
 
   return (
     <aside className="rail">
@@ -73,6 +103,7 @@ export function SpaceRail({
 
         <Link
           href="/toolbox"
+          className="rail-mobile-overflow"
           style={{ "--c": "var(--toolbox)" } as React.CSSProperties}
           aria-current={active === "toolbox" ? "page" : undefined}
           title="工具箱"
@@ -122,6 +153,7 @@ export function SpaceRail({
         <Link
           href="/journal"
           prefetch={false}
+          className="rail-mobile-overflow"
           style={{ "--c": "var(--journal)" } as React.CSSProperties}
           aria-current={active === "journal" ? "page" : undefined}
           aria-label="日记"
@@ -134,18 +166,76 @@ export function SpaceRail({
 
         <button
           type="button"
-          className="timeline-btn"
+          className="timeline-btn rail-mobile-overflow"
           aria-label="时间线"
           title="时间线"
-          onClick={() => {
-            if (onOpenTimeline) onOpenTimeline();
-            else setTimelineOpen(true);
-          }}
+          onClick={openTimeline}
         >
           <History />
           <span>时间线</span>
           <i />
         </button>
+
+        <div ref={moreRef} className="rail-more-wrap">
+          <button
+            type="button"
+            className="rail-more-btn"
+            style={moreActive ? ({ "--c": moreColor } as React.CSSProperties) : undefined}
+            aria-label="更多空间与设置"
+            aria-expanded={moreOpen}
+            aria-haspopup="menu"
+            data-active={moreActive || undefined}
+            onClick={() => setMoreOpen((o) => !o)}
+          >
+            <Ellipsis />
+            <span>更多</span>
+            <i />
+          </button>
+
+          {moreOpen && (
+            <div className="rail-more-menu" role="menu" aria-label="更多空间">
+              <Link
+                href="/toolbox"
+                role="menuitem"
+                className="rail-more-item"
+                style={{ "--c": "var(--toolbox)" } as React.CSSProperties}
+                aria-current={active === "toolbox" ? "page" : undefined}
+                onClick={() => setMoreOpen(false)}
+              >
+                <Wrench size={16} aria-hidden="true" />
+                <span>工具箱</span>
+              </Link>
+              <Link
+                href="/journal"
+                prefetch={false}
+                role="menuitem"
+                className="rail-more-item"
+                style={{ "--c": "var(--journal)" } as React.CSSProperties}
+                aria-current={active === "journal" ? "page" : undefined}
+                onClick={() => setMoreOpen(false)}
+              >
+                <Notebook size={16} aria-hidden="true" />
+                <span>日记（私密）</span>
+              </Link>
+              <button type="button" role="menuitem" className="rail-more-item" onClick={openTimeline}>
+                <History size={16} aria-hidden="true" />
+                <span>全局时间线</span>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="rail-more-item"
+                onClick={() => {
+                  onToggleDark();
+                  setMoreOpen(false);
+                }}
+              >
+                {dark ? <Sun size={16} aria-hidden="true" /> : <Moon size={16} aria-hidden="true" />}
+                <span>{dark ? "切换浅色模式" : "切换深色模式"}</span>
+              </button>
+            </div>
+          )}
+        </div>
       </nav>
 
       <button

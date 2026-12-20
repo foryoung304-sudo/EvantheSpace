@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Database,
   FlaskConical,
+  House,
   Link2,
   Lock,
   LogOut,
@@ -31,6 +32,7 @@ import type { ExperimentState } from "@/server/db/schema";
 import { AttachmentTray, formatBytes } from "@/shared/ui/attachment-tray";
 import { Modal } from "@/shared/ui/modal";
 import { BrandMark, SpaceRail } from "@/shared/ui/space-rail";
+import { useSpaceTheme } from "@/shared/ui/theme-provider";
 
 type ResearchTab = "questions" | "experiments" | "papers" | "assets";
 
@@ -69,7 +71,7 @@ export function ResearchWorkspace({
   initialQuestionId: string | null;
   initialExperimentId: string | null;
 }) {
-  const [dark, setDark] = useState(false);
+  const { dark, toggleDark } = useSpaceTheme();
   const [tab, setTab] = useState<ResearchTab>(initialTab);
   const [papers, setPapers] = useState(initialOverview.papers);
   const [questions, setQuestions] = useState(initialOverview.questions);
@@ -267,7 +269,7 @@ export function ResearchWorkspace({
         active="research"
         dark={dark}
         timeZone={timeZone}
-        onToggleDark={() => setDark(!dark)}
+        onToggleDark={toggleDark}
         onOpenSpace={(space) => setModal({ kind: "space", space })}
       />
 
@@ -287,7 +289,8 @@ export function ResearchWorkspace({
             <span>RESEARCH · 科研实验室</span>
           </span>
 
-          <Link href="/" className="search-btn">
+          <Link href="/" className="search-btn back-home-btn" aria-label="返回首页" title="返回首页">
+            <House size={14} aria-hidden="true" />
             <span>返回首页</span>
           </Link>
 
@@ -771,7 +774,7 @@ export function ResearchWorkspace({
 
                 {activeExp.parameters && (
                   <div className="link-picker-box">
-                    <div className="kicker">超参数 / 配置（JSONB）</div>
+                    <div className="kicker">超参数 / 配置</div>
                     <pre className="code-out">{JSON.stringify(activeExp.parameters, null, 2)}</pre>
                   </div>
                 )}

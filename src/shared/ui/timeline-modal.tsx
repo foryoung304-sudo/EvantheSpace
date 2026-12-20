@@ -6,6 +6,7 @@ import { useCallback, useEffect, useState } from "react";
 import { formatInZone, timelineActionColor, timelineActionLabel } from "@/features/home/preview";
 import type { TimelineEventDto } from "@/features/home/server/types";
 import type { ItemKind } from "@/server/db/schema";
+import { DateField } from "@/shared/ui/date-field";
 import { Modal } from "@/shared/ui/modal";
 
 export function SharedTimelineModal({
@@ -57,7 +58,7 @@ export function SharedTimelineModal({
         } else if (scopeFilter) {
           params.set("kind", scopeFilter);
         }
-        if (dateFilter) params.set("date", dateFilter);
+        if (/^\d{4}-\d{2}-\d{2}$/.test(dateFilter)) params.set("date", dateFilter);
         if (cursor) params.set("cursor", cursor);
         const res = await fetch(`/api/timeline?${params.toString()}`, { cache: "no-store" });
         if (res.status === 401) {
@@ -192,20 +193,16 @@ export function SharedTimelineModal({
           </button>
         </div>
 
-        <label className="tl-date-filter">
+        <div className="tl-date-filter">
           <span>日期</span>
-          <input
-            type="date"
-            aria-label="按日期筛选时间线"
+          <DateField
+            ariaLabel="按日期筛选时间线"
             value={dateFilter}
-            onChange={(e) => setDateFilter(e.target.value)}
+            onChange={setDateFilter}
+            timeZone={effectiveTimeZone}
+            clearable
           />
-          {dateFilter && (
-            <button type="button" className="link-btn" onClick={() => setDateFilter("")}>
-              清除
-            </button>
-          )}
-        </label>
+        </div>
       </div>
 
       {error && (

@@ -5,6 +5,7 @@ import {
   Clock,
   Copy,
   Eraser,
+  House,
   Inbox,
   Lock,
   LogOut,
@@ -28,6 +29,7 @@ import {
 } from "@/features/toolbox/registry";
 import { Modal } from "@/shared/ui/modal";
 import { BrandMark, SpaceRail } from "@/shared/ui/space-rail";
+import { useSpaceTheme } from "@/shared/ui/theme-provider";
 
 export function ToolboxWorkspace({
   initialFavorites,
@@ -37,7 +39,7 @@ export function ToolboxWorkspace({
   timeZone: string;
 }) {
   const router = useRouter();
-  const [dark, setDark] = useState(false);
+  const { dark, toggleDark } = useSpaceTheme();
   const [favorites, setFavorites] = useState<ToolKey[]>(initialFavorites);
   const [filter, setFilter] = useState<"all" | "favorites">("all");
   const [activeKey, setActiveKey] = useState<ToolKey>("text-stats");
@@ -170,7 +172,7 @@ export function ToolboxWorkspace({
         active="toolbox"
         dark={dark}
         timeZone={timeZone}
-        onToggleDark={() => setDark(!dark)}
+        onToggleDark={toggleDark}
         onOpenSpace={setPlannedModal}
       />
 
@@ -190,7 +192,8 @@ export function ToolboxWorkspace({
             <span>TOOLBOX · 本地工具台</span>
           </span>
 
-          <Link href="/" className="search-btn">
+          <Link href="/" className="search-btn back-home-btn" aria-label="返回首页" title="返回首页">
+            <House size={14} aria-hidden="true" />
             <span>返回首页</span>
           </Link>
 
@@ -441,7 +444,7 @@ export function ToolboxWorkspace({
                   aria-label="JSON 原文"
                   rows={10}
                   value={jsonInput}
-                  placeholder='{"space": "Evanthe", "milestone": 3}'
+                  placeholder='{"space": "Evanthe", "mode": "local"}'
                   onChange={(e) => setJsonInput(e.target.value)}
                 />
               </div>

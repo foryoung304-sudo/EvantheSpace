@@ -9,6 +9,16 @@
   --ease-space: cubic-bezier(0.22, 0.8, 0.24, 1);
 }
 
+html[data-theme="day"] body {
+  background-color: #e9ebe4;
+  color: #17211b;
+}
+
+html[data-theme="night"] body {
+  background-color: #101511;
+  color: #edf0e8;
+}
+
 .space-shell {
   /* Day: Muse Botanical Stone Sage + Six Module Personality Colors */
   --bg: #e9ebe4;
@@ -29,6 +39,11 @@
   --journal: #b94a78;
   --danger: #b23a48;
 
+  /* Dedicated semantic status palette (never borrows another room's accent) */
+  --status-active: #25668c;
+  --status-success: #3e7a3b;
+  --status-danger: #b23a48;
+
   --shadow: 0 18px 44px rgba(23, 33, 27, 0.09);
   --radius: 20px;
 
@@ -41,6 +56,12 @@
   font-family: var(--font-sans);
   font-size: 15px;
   -webkit-font-smoothing: antialiased;
+}
+
+.space-shell.journal-shell {
+  background-image:
+    radial-gradient(circle at 86% -4%, color-mix(in srgb, var(--journal) 11%, transparent), transparent 36rem),
+    radial-gradient(circle at -8% 42%, color-mix(in srgb, var(--journal) 6%, transparent), transparent 30rem);
 }
 
 [data-theme="night"] {
@@ -63,6 +84,10 @@
   --projects: #e0707d;
   --journal: #e583aa;
   --danger: #e0707d;
+
+  --status-active: #67b0db;
+  --status-success: #8cc270;
+  --status-danger: #e0707d;
 
   --shadow: 0 18px 44px rgba(0, 0, 0, 0.38);
 }
@@ -108,8 +133,8 @@ svg.lucide {
 
 .kicker {
   font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.2em;
+  font-size: 12px;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--muted);
 }
@@ -195,7 +220,7 @@ svg.lucide {
   flex-direction: column;
   align-items: center;
   gap: 4px;
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.04em;
   color: var(--muted);
   text-decoration: none;
@@ -268,10 +293,14 @@ svg.lucide {
 .rail .ver {
   writing-mode: vertical-rl;
   font-family: var(--font-mono);
-  font-size: 9.5px;
-  letter-spacing: 0.24em;
+  font-size: 12px;
+  letter-spacing: 0.16em;
   color: var(--muted);
   margin-top: 14px;
+}
+
+.rail nav > .rail-more-wrap {
+  display: none;
 }
 
 /* ---------- Main Canvas ---------- */
@@ -325,7 +354,7 @@ main {
   align-items: center;
   gap: 6px;
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 12px;
   letter-spacing: 0.1em;
   padding: 5px 11px;
   border: 1px dashed var(--muted);
@@ -358,7 +387,7 @@ main {
 
 kbd {
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 12px;
   padding: 1px 6px;
   border-radius: 99px;
   background: var(--bg2);
@@ -582,7 +611,7 @@ h1 .accent {
 
 .weekday {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
   display: inline-flex;
   align-items: center;
@@ -718,7 +747,7 @@ h1 .accent {
   position: absolute;
   bottom: 1px;
   content: "放到这天";
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 700;
   color: var(--learning);
 }
@@ -779,7 +808,7 @@ h1 .accent {
   align-items: center;
   gap: 5px;
   font-family: var(--font-sans);
-  font-size: 11.5px;
+  font-size: 12px;
   letter-spacing: 0.02em;
   text-transform: none;
   color: var(--muted);
@@ -1034,7 +1063,7 @@ h1 .accent {
   background: var(--home);
   color: #ffffff;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
 }
 
@@ -1115,7 +1144,7 @@ h1 .accent {
 }
 
 .capture-hint {
-  font-size: 11.5px;
+  font-size: 12px;
   opacity: 0.56;
   margin-top: 10px;
 }
@@ -1341,7 +1370,7 @@ h1 .accent {
 
 .mod .foot span {
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 12px;
   letter-spacing: 0.08em;
   color: var(--muted);
   border: 1px solid var(--line2);
@@ -1374,7 +1403,7 @@ h1 .accent {
 }
 .m-home .dial-row div span {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 12px;
   letter-spacing: 0.14em;
   color: var(--muted);
 }
@@ -1413,7 +1442,7 @@ h1 .accent {
 }
 .tool span {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 12px;
   color: var(--toolbox);
   letter-spacing: 0.12em;
 }
@@ -1451,7 +1480,7 @@ h1 .accent {
 .route .nodes span b {
   display: block;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 12px;
   color: var(--learning);
   letter-spacing: 0.08em;
 }
@@ -1481,7 +1510,7 @@ h1 .accent {
 }
 .paper .pm {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
   margin-top: 6px;
 }
@@ -1495,8 +1524,9 @@ h1 .accent {
 .paper .bar i {
   display: block;
   height: 100%;
-  width: 64%;
+  width: 0%;
   background: var(--research);
+  transition: width 0.4s var(--ease-space);
 }
 
 .m-projects {
@@ -1529,14 +1559,14 @@ h1 .accent {
 .proj span {
   margin-left: auto;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
   text-align: right;
 }
 .proj .st {
   margin-left: 0;
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 12px;
   color: var(--projects);
   letter-spacing: 0.1em;
   flex: none;
@@ -1595,7 +1625,7 @@ h1 .accent {
 .m-journal .song {
   margin-top: 14px;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.05em;
   color: rgba(255, 255, 255, 0.76);
 }
@@ -1608,7 +1638,7 @@ h1 .accent {
 }
 
 .timeline-card {
-  grid-column: span 7;
+  grid-column: span 12;
   background: var(--panel);
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -1695,7 +1725,7 @@ li + li .entry,
 .when {
   flex: none;
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -1721,7 +1751,7 @@ li + li .entry,
 .tag {
   flex: none;
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 12px;
   letter-spacing: 0.06em;
   padding: 3px 9px;
   border-radius: 999px;
@@ -1776,7 +1806,7 @@ li + li .entry,
   display: block;
   padding: 0 10px 8px;
   font-family: var(--font-mono);
-  font-size: 9.5px;
+  font-size: 12px;
   color: var(--muted);
 }
 
@@ -1835,7 +1865,7 @@ li + li .entry,
   gap: 16px;
   flex-wrap: wrap;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.1em;
   color: var(--muted);
 }
@@ -2088,7 +2118,7 @@ dialog textarea:focus {
 
 .phase-pill {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   padding: 3px 10px;
   border-radius: 99px;
@@ -2271,20 +2301,22 @@ dialog:has(.scene) .icon-btn {
   }
 }
 
-/* ---------- Phone (<= 720px): Bottom Dock & Compact Above-the-Fold Drag Zone ---------- */
+/* ---------- Phone (<= 720px): 5-Tab Bottom Dock + More Menu & 44px Touch Targets ---------- */
 @media (max-width: 720px) {
   .rail {
     inset: auto 0 0 0;
     width: 100%;
     max-width: 100vw;
-    height: 66px;
+    height: 68px;
     flex-direction: row;
-    padding: 6px 8px;
+    padding: 6px 10px;
     border-right: 0;
     border-top: 1px solid var(--line);
   }
   .rail .mark,
   .rail .ver,
+  .rail > .theme-btn,
+  .rail .rail-mobile-overflow,
   .timeline-btn::before {
     display: none;
   }
@@ -2294,55 +2326,124 @@ dialog:has(.scene) .icon-btn {
     flex: 1;
     min-width: 0;
     justify-content: space-around;
-    gap: 0;
+    gap: 4px;
   }
-  .rail nav > * {
+  .rail nav > *,
+  .rail .rail-more-btn {
     width: auto;
     flex: 1 1 0;
     min-width: 0;
-    padding: 6px 1px 4px;
-    font-size: 9.5px;
+    min-height: 52px;
+    padding: 6px 2px 4px;
+    font-size: 12px;
     letter-spacing: 0;
+    border-radius: 12px;
+  }
+  .rail nav > .rail-more-wrap {
+    display: flex;
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 0;
+    position: relative;
+  }
+  .rail .rail-more-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    width: 100%;
+    color: var(--muted);
+    background: transparent;
+  }
+  .rail .rail-more-btn[data-active="true"] {
+    color: var(--ink);
+    background: var(--panel);
+    font-weight: 600;
+    box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .rail .rail-more-btn i {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: transparent;
+  }
+  .rail .rail-more-btn[data-active="true"] i {
+    background: var(--c, var(--home));
+  }
+  .rail-more-menu {
+    position: fixed;
+    right: 12px;
+    bottom: 76px;
+    z-index: 60;
+    min-width: 196px;
+    padding: 8px;
+    border-radius: 16px;
+    border: 1px solid var(--line);
+    background: var(--panel);
+    box-shadow: var(--shadow);
+    display: grid;
+    gap: 4px;
+  }
+  .rail-more-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 44px;
+    padding: 0 12px;
     border-radius: 10px;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--ink);
+    text-decoration: none;
+    text-align: left;
+    background: transparent;
+  }
+  .rail-more-item:hover,
+  .rail-more-item[aria-current="page"] {
+    background: var(--panel2);
+    color: var(--c, var(--home));
   }
   .rail nav svg {
-    width: 18px;
-    height: 18px;
+    width: 19px;
+    height: 19px;
   }
   .timeline-btn {
     margin-top: 0;
   }
-  .theme-btn {
-    width: 38px;
-    height: 38px;
-    margin-left: 4px;
-  }
 
   main {
     margin-left: 0;
-    padding: 14px 14px 90px;
+    padding: 14px 14px 92px;
   }
   .mast {
     padding-bottom: 10px;
-    gap: 8px;
+    gap: 6px;
   }
   .mast-logo {
     display: inline-flex;
   }
   .mast .badge span,
+  .mast .back-home-btn,
   .search-btn kbd,
   .mast-clock .lock,
   .mast-clock span {
     display: none;
   }
   .mast .badge {
-    padding: 6px 8px;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 10px;
+    justify-content: center;
   }
   .search-btn span {
     display: none;
   }
   .search-btn {
-    padding: 6px 8px;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 10px;
+    justify-content: center;
   }
 
   .hero {
@@ -2373,18 +2474,21 @@ dialog:has(.scene) .icon-btn {
   }
   .month {
     font-size: 22px;
+    min-height: 44px;
   }
   .month small {
-    font-size: 11.5px;
+    font-size: 12px;
     margin-left: 5px;
   }
   .today-btn {
-    font-size: 11px;
-    padding: 3px 8px;
+    font-size: 12px;
+    min-height: 44px;
+    min-width: 48px;
+    padding: 0 12px;
   }
   .turn .icon-btn {
-    width: 24px;
-    height: 24px;
+    width: 44px;
+    height: 44px;
   }
   .week {
     padding: 8px 0 2px;
@@ -2394,7 +2498,7 @@ dialog:has(.scene) .icon-btn {
     padding: 5px 1px 6px;
   }
   .weekday {
-    font-size: 10px;
+    font-size: 12px;
   }
   .number {
     font-size: 20px;
@@ -2403,6 +2507,16 @@ dialog:has(.scene) .icon-btn {
   .marks i {
     width: 4px;
     height: 4px;
+  }
+  .seg-tabs button,
+  .btn,
+  .link-btn,
+  .mood-cell {
+    min-height: 44px;
+  }
+  .icon-btn {
+    min-width: 44px;
+    min-height: 44px;
   }
 
   .today {
@@ -2450,7 +2564,7 @@ dialog:has(.scene) .icon-btn {
   }
   .capture-hint {
     margin-top: 6px;
-    font-size: 11px;
+    font-size: 12px;
   }
 
   .m-home,
@@ -2648,7 +2762,7 @@ dialog:has(.scene) .icon-btn {
 
 .login-foot code {
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: 12px;
   padding: 2px 6px;
   border-radius: 6px;
   background: var(--bg2);
@@ -2711,7 +2825,15 @@ dialog:has(.scene) .icon-btn {
   background: var(--bg2);
   border: 1px solid var(--line);
   margin-bottom: 14px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  max-width: 100%;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.seg-tabs::-webkit-scrollbar {
+  display: none;
 }
 
 .seg-tabs button {
@@ -2752,7 +2874,9 @@ dialog:has(.scene) .icon-btn {
 .tl-filters .seg-tabs {
   margin-bottom: 0;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  max-width: 100%;
   gap: 4px;
 }
 
@@ -2821,7 +2945,7 @@ dialog:has(.scene) .icon-btn {
 
 .sync-tag {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   color: var(--home);
   margin-right: 4px;
 }
@@ -2837,10 +2961,10 @@ dialog:has(.scene) .icon-btn {
   color: #ff9b8e;
 }
 
-/* ---------- Milestone 3: Toolbox & Learning Rooms + Cross-Module Note Links ---------- */
+/* ---------- Milestone 3: Compact Subpage Editorial Headers ---------- */
 .room-hero {
-  margin-top: 26px;
-  padding: 26px 28px;
+  margin-top: 16px;
+  padding: 18px 24px;
   border-radius: var(--radius);
   border: 1px solid var(--line);
   background: var(--panel);
@@ -2855,19 +2979,31 @@ dialog:has(.scene) .icon-btn {
 }
 
 .room-hero h1 {
-  margin-top: 8px;
+  margin-top: 6px;
+  font-size: clamp(24px, 2.3vw, 30px);
+  line-height: 1.25;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+}
+
+.room-hero h1 .thin {
+  display: inline;
+  margin-top: 0;
+  font-size: 0.64em;
 }
 
 .room-lead {
-  margin: 12px 0 0;
-  max-width: 56ch;
-  font-size: 14.5px;
-  line-height: 1.7;
+  margin: 6px 0 0;
+  max-width: 78ch;
+  font-size: 13.5px;
+  line-height: 1.55;
   color: var(--ink2);
 }
 
 .room-bar {
-  margin-top: 20px;
+  margin-top: 14px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2893,7 +3029,7 @@ dialog:has(.scene) .icon-btn {
   border-radius: 999px;
   border: 1px dashed color-mix(in srgb, var(--toolbox) 55%, var(--line));
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--toolbox);
 }
 
@@ -2955,7 +3091,7 @@ dialog:has(.scene) .icon-btn {
 
 .tool-code {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: 0.14em;
   color: var(--toolbox);
   font-weight: 600;
@@ -2993,7 +3129,7 @@ dialog:has(.scene) .icon-btn {
 
 .tool-en {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
 }
 
@@ -3013,7 +3149,7 @@ dialog:has(.scene) .icon-btn {
 
 .tool-tags span {
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 12px;
   padding: 2px 8px;
   border-radius: 999px;
   border: 1px solid var(--line2);
@@ -3104,7 +3240,7 @@ dialog:has(.scene) .icon-btn {
 
 .stat-box span {
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 12px;
   letter-spacing: 0.08em;
   color: var(--muted);
 }
@@ -3124,7 +3260,7 @@ dialog:has(.scene) .icon-btn {
 }
 
 .stat-box small {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--muted);
 }
 
@@ -3229,7 +3365,7 @@ dialog:has(.scene) .icon-btn {
 }
 
 .progress-pill {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--learning);
   white-space: nowrap;
 }
@@ -3246,7 +3382,7 @@ dialog:has(.scene) .icon-btn {
 
 .learn-item-meta {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
 }
 
@@ -3301,7 +3437,7 @@ dialog:has(.scene) .icon-btn {
 
 .step-pos {
   font-family: var(--font-mono);
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--muted);
   width: 22px;
   flex: none;
@@ -3421,7 +3557,7 @@ dialog:has(.scene) .icon-btn {
   padding: 2px 9px;
   border-radius: 999px;
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   background: color-mix(in srgb, var(--learning) 12%, var(--panel));
   color: var(--learning);
 }
@@ -3466,6 +3602,8 @@ dialog:has(.scene) .icon-btn {
   display: flex;
   align-items: center;
   gap: 10px;
+  width: 100%;
+  text-align: left;
   padding: 9px 12px;
   border-radius: 12px;
   border: 1px solid var(--line);
@@ -3590,7 +3728,7 @@ dialog:has(.scene) .icon-btn {
 
 .state-chip {
   font-family: var(--font-mono);
-  font-size: 11px;
+  font-size: 12px;
   padding: 2px 9px;
   border-radius: 999px;
   white-space: nowrap;
@@ -3602,20 +3740,20 @@ dialog:has(.scene) .icon-btn {
 .state-chip.state-open,
 .state-chip.state-running,
 .state-chip.state-active {
-  border-color: color-mix(in srgb, var(--research) 45%, var(--line));
-  color: var(--research);
+  border-color: color-mix(in srgb, var(--status-active) 48%, var(--line));
+  color: var(--status-active);
 }
 
 .state-chip.state-resolved,
 .state-chip.state-succeeded,
 .state-chip.state-completed {
-  border-color: color-mix(in srgb, var(--learning) 45%, var(--line));
-  color: var(--learning);
+  border-color: color-mix(in srgb, var(--status-success) 48%, var(--line));
+  color: var(--status-success);
 }
 
 .state-chip.state-failed {
-  border-color: color-mix(in srgb, var(--projects) 50%, var(--line));
-  color: var(--projects);
+  border-color: color-mix(in srgb, var(--status-danger) 50%, var(--line));
+  color: var(--status-danger);
 }
 
 .state-chip.state-paused,
@@ -3721,7 +3859,7 @@ dialog:has(.scene) .icon-btn {
   align-items: center;
   gap: 4px;
   font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 12px;
   color: var(--research);
   white-space: nowrap;
 }
@@ -3848,7 +3986,7 @@ dialog:has(.scene) .icon-btn {
   align-items: center;
   padding: 2px 10px;
   border-radius: 999px;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--journal);
   border: 1px solid color-mix(in srgb, var(--journal) 35%, var(--line));
@@ -3877,9 +4015,19 @@ dialog:has(.scene) .icon-btn {
 
 .journal-prose {
   font-family: var(--font-serif-zh), var(--font-serif), Georgia, serif;
-  font-size: 15.5px;
-  line-height: 1.9;
+  font-size: 16px;
+  line-height: 1.95;
   letter-spacing: 0.01em;
+}
+
+.journal-shell .btn.primary {
+  background: var(--journal);
+  border-color: var(--journal);
+  color: #ffffff;
+}
+
+.journal-shell .btn.primary:enabled:hover {
+  filter: brightness(1.06);
 }
 
 .journal-photos {
@@ -3948,7 +4096,7 @@ dialog:has(.scene) .icon-btn {
 }
 
 .media-size {
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
   flex: none;
 }
@@ -4052,7 +4200,7 @@ dialog.modal-wide {
 }
 
 .attachment-badge {
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 600;
   padding: 2px 6px;
   border-radius: 6px;
@@ -4072,7 +4220,7 @@ dialog.modal-wide {
 }
 
 .attachment-size {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--muted);
   flex: none;
 }
@@ -4258,7 +4406,7 @@ dialog.modal-wide {
 }
 
 .gallery-date-jump {
-  font-size: 11.5px;
+  font-size: 12px;
   color: var(--journal);
   padding: 2px 6px;
   flex: none;
@@ -4296,7 +4444,7 @@ dialog.modal-wide {
 .lightbox-mood {
   padding: 2px 8px;
   border-radius: 999px;
-  font-size: 11px;
+  font-size: 12px;
   color: #f4b2cc;
   border: 1px solid rgba(244, 178, 204, 0.35);
   flex: none;
@@ -4415,7 +4563,7 @@ dialog.modal-wide {
 
 .exif-tech {
   color: #9ba39b;
-  font-size: 11.5px;
+  font-size: 12px;
 }
 
 @media (max-width: 640px) {
@@ -4427,5 +4575,360 @@ dialog.modal-wide {
   }
   .lightbox-backdrop {
     padding: 12px;
+  }
+}
+
+/* ---------- Unified Editorial DateField & Almanac Popover ---------- */
+.date-field {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 100%;
+  min-width: 148px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel2);
+  color: var(--ink);
+  transition: border-color 0.2s var(--ease-space);
+}
+
+.date-field:focus-within {
+  border-color: var(--home);
+}
+
+.date-field:has(:focus-visible) {
+  outline: 2px solid var(--home);
+  outline-offset: 2px;
+}
+
+.date-field.compact-date-field {
+  width: auto;
+  min-width: 162px;
+  border-radius: 999px;
+}
+
+.date-field input.date-field-input,
+.settings-field .date-field input.date-field-input,
+.schedule-date .date-field input.date-field-input,
+.inline-add-form .date-field input.date-field-input {
+  flex: 1;
+  min-width: 0;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  padding: 8px 6px 8px 12px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--ink);
+  outline: none;
+  box-shadow: none;
+}
+
+.date-field-clear,
+.date-field-trigger {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  margin-right: 4px;
+  border-radius: 999px;
+  color: var(--muted);
+  background: transparent;
+}
+
+.date-field-clear:hover,
+.date-field-trigger:hover {
+  background: var(--bg2);
+  color: var(--ink);
+}
+
+.date-popover {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 90;
+  width: 268px;
+  max-width: calc(100vw - 32px);
+  padding: 12px;
+  border-radius: 16px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+}
+
+.compact-date-field .date-popover {
+  left: auto;
+  right: 0;
+}
+
+.date-pop-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.date-pop-title {
+  font-family: var(--font-serif);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.date-pop-nav {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+}
+
+.date-pop-nav:hover {
+  background: var(--bg2);
+  color: var(--ink);
+}
+
+.date-pop-weekdays,
+.date-pop-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 2px;
+  text-align: center;
+}
+
+.date-pop-weekdays {
+  margin-bottom: 4px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.date-pop-cell {
+  height: 32px;
+  border-radius: 8px;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  color: var(--ink);
+  display: grid;
+  place-items: center;
+}
+
+.date-pop-cell:enabled:hover {
+  background: var(--bg2);
+}
+
+.date-pop-cell[data-outside="true"] {
+  color: var(--muted);
+  opacity: 0.45;
+}
+
+.date-pop-cell[data-today="true"] {
+  box-shadow: inset 0 0 0 1px var(--home);
+  color: var(--home);
+  font-weight: 700;
+}
+
+.date-pop-cell[data-selected="true"] {
+  background: var(--home);
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.date-pop-foot {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--line);
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.date-pop-action {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--home);
+  background: color-mix(in srgb, var(--home) 10%, transparent);
+}
+
+/* ---------- Settings Collapsible Design Tokens ---------- */
+.settings-tokens {
+  font-size: 13px;
+  color: var(--ink2);
+}
+
+.settings-tokens summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--ink);
+  padding: 4px 0;
+}
+
+.settings-tokens .swatches {
+  margin-top: 12px;
+}
+
+/* ---------- Journal Monthly Mood Calendar Grid ---------- */
+.mood-head-left {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+}
+
+.mood-month-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.mood-month-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+  padding: 0 6px;
+  white-space: nowrap;
+}
+
+.mood-strip .pane-bar {
+  flex-wrap: wrap;
+  gap: 10px 14px;
+}
+
+.mood-cal-weekdays,
+.mood-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.mood-cal-weekdays {
+  margin-top: 10px;
+  margin-bottom: 4px;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.mood-cal-day {
+  min-height: 44px;
+  padding: 5px 4px;
+  border-radius: 12px;
+  border: 1px solid var(--line2);
+  background: var(--panel2);
+  color: var(--ink2);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mood-cal-day:hover {
+  border-color: var(--mood-c, var(--journal));
+}
+
+.mood-cal-day[data-outside="true"] {
+  opacity: 0.38;
+  background: transparent;
+}
+
+.mood-cal-day[data-today="true"] {
+  border-color: var(--journal);
+}
+
+.mood-cal-day.has-entry {
+  border-color: color-mix(in srgb, var(--mood-c, var(--journal)) 45%, var(--line));
+  background: color-mix(in srgb, var(--mood-c, var(--journal)) 11%, var(--panel2));
+  color: var(--ink);
+}
+
+.mood-cal-day.active {
+  border-color: var(--mood-c, var(--journal));
+  background: color-mix(in srgb, var(--mood-c, var(--journal)) 22%, var(--panel2));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--mood-c, var(--journal)) 32%, transparent);
+}
+
+.mood-cal-num {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+.mood-cal-tag {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--mood-c, var(--journal));
+  line-height: 1.1;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mood-cal-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--mood-c, var(--journal));
+}
+
+.mood-strip .mood-cells {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--line);
+}
+
+.mood-cell {
+  border-color: color-mix(in srgb, var(--mood-c, var(--journal)) 30%, var(--line));
+  background: color-mix(in srgb, var(--mood-c, var(--journal)) 8%, var(--panel2));
+}
+
+.mood-cell b {
+  color: var(--mood-c, var(--journal));
+}
+
+@media (max-width: 720px) {
+  .mood-cal-weekdays,
+  .mood-cal-grid {
+    gap: 4px;
+  }
+  .mood-cal-day {
+    min-height: 44px;
+    padding: 4px 2px;
+    border-radius: 10px;
+  }
+  .mood-cal-tag {
+    display: none;
+  }
+  .mood-cal-day.has-entry::after {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--mood-c, var(--journal));
+  }
+  .mood-cal-dot {
+    display: none;
+  }
+  .date-field-trigger,
+  .date-field-clear {
+    width: 40px;
+    height: 40px;
+  }
+  .compact-date-field .date-popover {
+    left: 0;
+    right: auto;
+  }
+  .inline-add-form .date-field.compact-date-field {
+    width: 100%;
   }
 }

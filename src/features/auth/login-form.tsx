@@ -2,6 +2,7 @@
 
 import { Lock, Moon, Sun } from "lucide-react";
 import { type FormEvent, useState } from "react";
+import { useSpaceTheme } from "@/shared/ui/theme-provider";
 
 function BrandMark() {
   return (
@@ -26,7 +27,7 @@ function BrandMark() {
 
 export function LoginForm() {
   const [passphrase, setPassphrase] = useState("");
-  const [dark, setDark] = useState(false);
+  const { dark, toggleDark } = useSpaceTheme();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -63,7 +64,7 @@ export function LoginForm() {
           type="button"
           className="theme-btn"
           aria-label={dark ? "切换浅色" : "切换深色"}
-          onClick={() => setDark(!dark)}
+          onClick={toggleDark}
         >
           {dark ? <Sun size={18} /> : <Moon size={18} />}
         </button>

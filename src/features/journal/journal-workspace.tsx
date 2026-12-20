@@ -3,8 +3,11 @@
 import {
   CalendarDays,
   Camera,
+  ChevronLeft,
+  ChevronRight,
   Download,
   Film,
+  House,
   ImagePlus,
   Lightbulb,
   Lock,
@@ -30,7 +33,7 @@ import {
   useMemo,
   useState,
 } from "react";
-import { dayLabel, formatInZone } from "@/features/home/preview";
+import { dayLabel, formatInZone, shift, weekdays, weekOf } from "@/features/home/preview";
 import { type LightboxItem, PhotoLightbox } from "@/features/journal/photo-lightbox";
 import {
   JOURNAL_MOOD_PRESETS,
@@ -38,8 +41,10 @@ import {
   type JournalOverviewDto,
 } from "@/features/journal/server/types";
 import { formatBytes } from "@/shared/ui/attachment-tray";
+import { DateField } from "@/shared/ui/date-field";
 import { Modal } from "@/shared/ui/modal";
 import { BrandMark, SpaceRail } from "@/shared/ui/space-rail";
+import { useSpaceTheme } from "@/shared/ui/theme-provider";
 
 type JournalTab = "diary" | "idea" | "letter" | "gallery";
 type GalleryFilter = "all" | "photo" | "video";
@@ -78,6 +83,34 @@ function formatUnlockMoment(iso: string, timeZone: string): string {
   }
 }
 
+const MOOD_TONE_COLOR: Record<string, string> = {
+  平静: "var(--toolbox)",
+  充实: "var(--learning)",
+  开心: "var(--home)",
+  期待: "var(--home)",
+  思考: "var(--research)",
+  疲惫: "var(--muted)",
+  低落: "var(--projects)",
+};
+
+function moodTone(mood: string): string {
+  return MOOD_TONE_COLOR[mood] ?? "var(--journal)";
+}
+
+function shiftJournalMonth(isoMonthFirst: string, delta: number): string {
+  const [y, m] = isoMonthFirst.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1 + delta, 1)).toISOString().slice(0, 10);
+}
+
+function buildJournalMonthGrid(isoMonthFirst: string): string[] {
+  const start = weekOf(isoMonthFirst)[0];
+  const lastDay = shift(shiftJournalMonth(isoMonthFirst, 1), -1);
+  const end = weekOf(lastDay)[6];
+  const count =
+    1 + Math.round((Date.parse(`${end}T00:00:00Z`) - Date.parse(`${start}T00:00:00Z`)) / 86400000);
+  return Array.from({ length: count }, (_, i) => shift(start, i));
+}
+
 export function JournalWorkspace({
   initialOverview,
   timeZone,
@@ -87,10 +120,11 @@ export function JournalWorkspace({
   timeZone: string;
   today: string;
 }) {
-  const [dark, setDark] = useState(false);
+  const { dark, toggleDark } = useSpaceTheme();
   const [tab, setTab] = useState<JournalTab>("diary");
   const [entries, setEntries] = useState(initialOverview.entries);
   const [moodCalendar, setMoodCalendar] = useState(initialOverview.moodCalendar);
+  const [moodMonth, setMoodMonth] = useState(() => `${today.slice(0, 8)}01`);
   const [dateFilter, setDateFilter] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(
     initialOverview.entries.find((e) => e.kind === "diary")?.id ?? null,
@@ -261,14 +295,27 @@ export function JournalWorkspace({
   }
 
   const formatted = now !== null ? formatInZone(now, timeZone) : null;
+  const moodByDate = useMemo(
+    () => new Map(moodCalendar.map((c) => [c.localDate, c])),
+    [moodCalendar],
+  );
+  const diaryByDate = useMemo(() => {
+    const map = new Map<string, JournalEntryDto>();
+    for (const e of entries) {
+      if (e.kind === "diary" && !map.has(e.localDate)) map.set(e.localDate, e);
+    }
+    return map;
+  }, [entries]);
+  const moodGrid = useMemo(() => buildJournalMonthGrid(moodMonth), [moodMonth]);
+  const [moodYear, moodMon] = moodMonth.split("-");
 
   return (
-    <div id="home" className="space-shell" data-theme={dark ? "night" : "day"}>
+    <div id="home" className="space-shell journal-shell" data-theme={dark ? "night" : "day"}>
       <SpaceRail
         active="journal"
         dark={dark}
         timeZone={timeZone}
-        onToggleDark={() => setDark((d) => !d)}
+        onToggleDark={toggleDark}
       />
 
       <main>
@@ -287,7 +334,8 @@ export function JournalWorkspace({
             <span>JOURNAL · 独立私密空间</span>
           </span>
 
-          <Link href="/" className="search-btn">
+          <Link href="/" className="search-btn back-home-btn" aria-label="返回首页" title="返回首页">
+            <House size={14} aria-hidden="true" />
             <span>返回首页</span>
           </Link>
 
@@ -412,20 +460,58 @@ export function JournalWorkspace({
           </div>
         </section>
 
-        {/* Mood Calendar Strip (inside Diary tab only) */}
+        {/* Mood Calendar Grid (inside Diary tab only) */}
         {tab === "diary" && (
           <section className="panel-card mood-strip" aria-label="心情日历">
             <div className="pane-bar">
-              <span className="kicker" style={{ color: "var(--journal)" }}>
-                <CalendarDays size={12} aria-hidden="true" /> MOOD CALENDAR · 心情日历
-              </span>
+              <div className="mood-head-left">
+                <span className="kicker" style={{ color: "var(--journal)" }}>
+                  <CalendarDays size={13} aria-hidden="true" /> MOOD CALENDAR · 心情月历
+                </span>
+                <div className="mood-month-nav">
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    aria-label="上个月"
+                    onClick={() => setMoodMonth((m) => shiftJournalMonth(m, -1))}
+                  >
+                    <ChevronLeft size={14} />
+                  </button>
+                  <span className="mood-month-label mono">
+                    {moodYear} 年 {Number(moodMon)} 月
+                  </span>
+                  <button
+                    type="button"
+                    className="icon-btn"
+                    aria-label="下个月"
+                    onClick={() => setMoodMonth((m) => shiftJournalMonth(m, 1))}
+                  >
+                    <ChevronRight size={14} />
+                  </button>
+                  {moodMonth !== `${today.slice(0, 8)}01` && (
+                    <button
+                      type="button"
+                      className="link-btn"
+                      onClick={() => setMoodMonth(`${today.slice(0, 8)}01`)}
+                    >
+                      本月
+                    </button>
+                  )}
+                </div>
+              </div>
               <div className="mood-filter-row">
-                <input
-                  type="date"
-                  aria-label="按日期筛选日记"
-                  className="compact-date"
+                <DateField
+                  ariaLabel="按日期筛选日记"
+                  className="compact-date-field"
                   value={dateFilter}
-                  onChange={(e) => setDateFilter(e.target.value)}
+                  onChange={(next) => {
+                    setDateFilter(next);
+                    if (/^\d{4}-\d{2}-\d{2}$/.test(next)) {
+                      setMoodMonth(`${next.slice(0, 8)}01`);
+                    }
+                  }}
+                  timeZone={timeZone}
+                  clearable
                 />
                 {dateFilter && (
                   <button
@@ -438,18 +524,67 @@ export function JournalWorkspace({
                 )}
               </div>
             </div>
-            {moodCalendar.length === 0 ? (
-              <p className="hint">
-                写下第一篇带心情标签的日记后，这里会按日期留下属于你的色彩轨迹。
-              </p>
-            ) : (
+
+            <div className="mood-cal-weekdays" aria-hidden="true">
+              {[1, 2, 3, 4, 5, 6, 0].map((idx) => (
+                <span key={idx}>周{weekdays[idx]}</span>
+              ))}
+            </div>
+            <div className="mood-cal-grid">
+              {moodGrid.map((iso) => {
+                const outside = iso.slice(5, 7) !== moodMon;
+                const cell = moodByDate.get(iso);
+                const diary = diaryByDate.get(iso);
+                const activeDay = dateFilter === iso;
+                const isToday = iso === today;
+                const tone = cell ? moodTone(cell.mood) : diary ? "var(--journal)" : undefined;
+                return (
+                  <button
+                    key={iso}
+                    type="button"
+                    className={`mood-cal-day${activeDay ? " active" : ""}${cell || diary ? " has-entry" : ""}`}
+                    style={tone ? ({ "--mood-c": tone } as React.CSSProperties) : undefined}
+                    data-outside={outside || undefined}
+                    data-today={isToday || undefined}
+                    aria-label={
+                      cell
+                        ? `${dayLabel(iso)} · ${cell.mood}`
+                        : diary
+                          ? `${dayLabel(iso)} · 有日记`
+                          : dayLabel(iso)
+                    }
+                    aria-pressed={activeDay}
+                    title={cell ? `${iso} · ${cell.mood}` : diary ? `${iso} · 有日记` : iso}
+                    onClick={() => {
+                      if (cell || diary) {
+                        setDateFilter((prev) => (prev === iso ? "" : iso));
+                        setSelectedId(cell?.entryId ?? diary?.id ?? null);
+                      } else if (!outside) {
+                        setDateFilter((prev) => (prev === iso ? "" : iso));
+                      }
+                    }}
+                  >
+                    <span className="mood-cal-num">{Number(iso.slice(8))}</span>
+                    {cell ? (
+                      <span className="mood-cal-tag">{cell.mood}</span>
+                    ) : diary ? (
+                      <i className="mood-cal-dot" aria-hidden="true" />
+                    ) : null}
+                  </button>
+                );
+              })}
+            </div>
+
+            {moodCalendar.length > 0 && (
               <div className="mood-cells">
-                {moodCalendar.map((cell) => (
+                {moodCalendar.slice(0, 8).map((cell) => (
                   <button
                     key={cell.localDate}
                     type="button"
                     className={`mood-cell${dateFilter === cell.localDate ? " active" : ""}`}
+                    style={{ "--mood-c": moodTone(cell.mood) } as React.CSSProperties}
                     onClick={() => {
+                      setMoodMonth(`${cell.localDate.slice(0, 8)}01`);
                       setDateFilter((prev) => (prev === cell.localDate ? "" : cell.localDate));
                       setSelectedId(cell.entryId);
                     }}
@@ -1085,16 +1220,15 @@ function DiaryEditorModal({
   return (
     <Modal title={entry ? "编辑日记" : "写一篇日记"} close={close} dirty={!!body || pendingMedia.length > 0}>
       <form className="settings-form" onSubmit={submit}>
-        <label className="settings-field">
+        <div className="settings-field">
           <span>日期</span>
-          <input
-            type="date"
-            aria-label="日记日期"
+          <DateField
+            ariaLabel="日记日期"
             value={localDate}
-            onChange={(e) => setLocalDate(e.target.value)}
+            onChange={setLocalDate}
             required
           />
-        </label>
+        </div>
         <div className="settings-field">
           <span>今日心情（可选）</span>
           <div className="mood-preset-row">
@@ -1254,16 +1388,15 @@ function IdeaEditorModal({
   return (
     <Modal title={entry ? "编辑灵感" : "记一条灵感"} close={close} dirty={!!body || pendingMedia.length > 0}>
       <form className="settings-form" onSubmit={submit}>
-        <label className="settings-field">
+        <div className="settings-field">
           <span>日期</span>
-          <input
-            type="date"
-            aria-label="灵感日期"
+          <DateField
+            ariaLabel="灵感日期"
             value={localDate}
-            onChange={(e) => setLocalDate(e.target.value)}
+            onChange={setLocalDate}
             required
           />
-        </label>
+        </div>
         <label className="settings-field">
           <span>灵感内容</span>
           <textarea
@@ -1370,17 +1503,17 @@ function FutureLetterModal({
     <Modal title="写给未来的信（时间胶囊）" close={close} dirty={!!body}>
       <form className="settings-form" onSubmit={seal}>
         <div className="two-col-fields">
-          <label className="settings-field">
+          <div className="settings-field">
             <span>约定开启日期（{timeZone}）</span>
-            <input
-              type="date"
-              aria-label="开启日期"
+            <DateField
+              ariaLabel="开启日期"
               value={unlockLocalDate}
               disabled={confirmStep}
-              onChange={(e) => setUnlockLocalDate(e.target.value)}
+              onChange={setUnlockLocalDate}
+              timeZone={timeZone}
               required
             />
-          </label>
+          </div>
           <label className="settings-field">
             <span>开启时间</span>
             <input

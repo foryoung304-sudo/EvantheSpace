@@ -12,6 +12,7 @@ import type {
 } from "@/features/home/server/types";
 import type { NoteDto } from "@/features/learning/server/types";
 import type { ItemKind } from "@/server/db/schema";
+import { DateField } from "@/shared/ui/date-field";
 import { Modal } from "@/shared/ui/modal";
 import { SharedTimelineModal } from "@/shared/ui/timeline-modal";
 import {
@@ -22,6 +23,15 @@ import {
   timelineActionColor,
   timelineActionLabel,
 } from "./preview";
+
+const SPACE_SWATCHES = [
+  { name: "Home", note: "黄昏橙", color: "var(--home)" },
+  { name: "Toolbox", note: "青瓷蓝", color: "var(--toolbox)" },
+  { name: "Learning", note: "苔绿", color: "var(--learning)" },
+  { name: "Research", note: "靛蓝", color: "var(--research)" },
+  { name: "Projects", note: "砖红", color: "var(--projects)" },
+  { name: "Journal", note: "梅紫", color: "var(--journal)" },
+] as const;
 
 const COMMON_TIMEZONES = [
   "Asia/Shanghai",
@@ -384,6 +394,21 @@ function SettingsModal({
           </button>
         </div>
       </form>
+
+      <hr className="settings-sep" />
+
+      <details className="settings-tokens">
+        <summary>六空间视觉色板（Design Tokens）</summary>
+        <div className="swatches">
+          {SPACE_SWATCHES.map((s) => (
+            <div key={s.name} className="sw" style={{ "--c": s.color } as React.CSSProperties}>
+              <i />
+              <span>{s.name}</span>
+              <small>{s.note}</small>
+            </div>
+          ))}
+        </div>
+      </details>
     </Modal>
   );
 }
@@ -679,21 +704,20 @@ function NewFocusModal({
               : "原文留在收件箱，可单独修改关注标题。"
             : "每天最多 3 项关注，按自然日持久化保存。"}
         </p>
-        <label className="schedule-date">
-          日期
-          <input
-            type="date"
+        <div className="schedule-date">
+          <span>日期</span>
+          <DateField
             value={date}
-            aria-label="日期"
+            ariaLabel="日期"
             min="0001-01-01"
             max="9999-12-31"
             required
-            onChange={(e) => {
-              setDate(e.target.value);
+            onChange={(next) => {
+              setDate(next);
               setServerError(null);
             }}
           />
-        </label>
+        </div>
         {!available && (
           <p role="alert" className="error">
             {date ? "这天已有 3 项关注，请另选一天。" : "请先选择日期。"}
@@ -1019,21 +1043,20 @@ function EditFocusModal({
           <p>删除后，关联的时间线动态也会一并移除。此操作无法撤销。</p>
         ) : (
           <>
-            <label className="schedule-date">
-              日期
-              <input
-                type="date"
+            <div className="schedule-date">
+              <span>日期</span>
+              <DateField
                 value={date}
-                aria-label="日期"
+                ariaLabel="日期"
                 min="0001-01-01"
                 max="9999-12-31"
                 required
-                onChange={(e) => {
-                  setDate(e.target.value);
+                onChange={(next) => {
+                  setDate(next);
                   setError(null);
                 }}
               />
-            </label>
+            </div>
             {!available && (
               <p role="alert" className="error">
                 {date ? "这天已有 3 项关注，请另选一天。" : "请先选择日期。"}

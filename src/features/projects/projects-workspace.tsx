@@ -6,6 +6,7 @@ import {
   FileCode2,
   FlaskConical,
   FolderClosed,
+  House,
   Link2,
   Lock,
   LogOut,
@@ -21,8 +22,10 @@ import { dayLabel, formatInZone, type Space } from "@/features/home/preview";
 import type { MilestoneDto, ProjectDto } from "@/features/projects/server/types";
 import type { ExperimentState, ProjectState } from "@/server/db/schema";
 import { AttachmentTray } from "@/shared/ui/attachment-tray";
+import { DateField } from "@/shared/ui/date-field";
 import { Modal } from "@/shared/ui/modal";
 import { BrandMark, SpaceRail } from "@/shared/ui/space-rail";
+import { useSpaceTheme } from "@/shared/ui/theme-provider";
 
 const PROJECT_STATE_LABELS: Record<ProjectState, string> = {
   planned: "规划中",
@@ -51,7 +54,7 @@ export function ProjectsWorkspace({
   today: string;
   initialProjectId: string | null;
 }) {
-  const [dark, setDark] = useState(false);
+  const { dark, toggleDark } = useSpaceTheme();
   const [projects, setProjects] = useState(initialProjects);
   const [selectedId, setSelectedId] = useState<string | null>(
     initialProjectId ?? initialProjects[0]?.id ?? null,
@@ -260,7 +263,7 @@ export function ProjectsWorkspace({
         active="projects"
         dark={dark}
         timeZone={timeZone}
-        onToggleDark={() => setDark(!dark)}
+        onToggleDark={toggleDark}
         onOpenSpace={(space) => setModal({ kind: "space", space })}
       />
 
@@ -280,7 +283,8 @@ export function ProjectsWorkspace({
             <span>PROJECTS · 项目档案</span>
           </span>
 
-          <Link href="/" className="search-btn">
+          <Link href="/" className="search-btn back-home-btn" aria-label="返回首页" title="返回首页">
+            <House size={14} aria-hidden="true" />
             <span>返回首页</span>
           </Link>
 
@@ -457,12 +461,13 @@ export function ProjectsWorkspace({
                     value={newMilestoneTitle}
                     onChange={(e) => setNewMilestoneTitle(e.target.value)}
                   />
-                  <input
-                    type="date"
-                    aria-label="里程碑目标日期"
-                    className="compact-date"
+                  <DateField
+                    ariaLabel="里程碑目标日期"
+                    className="compact-date-field"
                     value={newMilestoneDue}
-                    onChange={(e) => setNewMilestoneDue(e.target.value)}
+                    onChange={setNewMilestoneDue}
+                    timeZone={timeZone}
+                    clearable
                   />
                   <button
                     type="submit"
@@ -919,16 +924,15 @@ function DevLogCreateModal({
   return (
     <Modal title="记开发日志" close={close} dirty={!!body}>
       <form className="settings-form" onSubmit={submit}>
-        <label className="settings-field">
+        <div className="settings-field">
           <span>日期</span>
-          <input
-            type="date"
-            aria-label="开发日志日期"
+          <DateField
+            ariaLabel="开发日志日期"
             value={localDate}
-            onChange={(e) => setLocalDate(e.target.value)}
+            onChange={setLocalDate}
             required
           />
-        </label>
+        </div>
         <label className="settings-field">
           <span>开发进展与问题排查</span>
           <textarea

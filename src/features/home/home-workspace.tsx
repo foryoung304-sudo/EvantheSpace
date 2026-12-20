@@ -18,6 +18,7 @@ import type { CaptureDto, FocusDto, TimelineEventDto } from "@/features/home/ser
 import { TOOL_REGISTRY } from "@/features/toolbox/registry";
 import type { ItemKind } from "@/server/db/schema";
 import { BrandMark, SpaceRail } from "@/shared/ui/space-rail";
+import { useSpaceTheme } from "@/shared/ui/theme-provider";
 import { Calendar } from "./calendar";
 import { Focus } from "./focus";
 import { ActivityList, Overlay, type Panel } from "./overlay";
@@ -25,15 +26,6 @@ import { dayLabel, formatInZone, hasFocusSpace, shift, spaces } from "./preview"
 import { usePaperDrag } from "./use-paper-drag";
 
 const themes = { orbit: "轨道", haze: "余晖", quiet: "夜幕" };
-
-const swatches = [
-  { name: "Home", hex: "#C05F1E", note: "黄昏橙", color: "var(--home)" },
-  { name: "Toolbox", hex: "#0E7C86", note: "青瓷蓝", color: "var(--toolbox)" },
-  { name: "Learning", hex: "#557C2E", note: "苔绿", color: "var(--learning)" },
-  { name: "Research", hex: "#4F46A8", note: "靛蓝", color: "var(--research)" },
-  { name: "Projects", hex: "#B23A48", note: "砖红", color: "var(--projects)" },
-  { name: "Journal", hex: "#B94A78", note: "梅紫", color: "var(--journal)" },
-];
 
 export interface InitialHomeOverview {
   timeZone: string;
@@ -46,10 +38,20 @@ export interface InitialHomeOverview {
   recentEvents: TimelineEventDto[];
   toolboxFavoriteCount: number;
   learningPathCount: number;
+  learningStepTotal: number;
+  learningStepDone: number;
+  learningLogCount: number;
   learningNoteCount: number;
+  researchQuestionCount: number;
+  researchResolvedCount: number;
   researchPaperCount: number;
   researchExperimentCount: number;
+  researchExperimentSucceededCount: number;
   projectCount: number;
+  projectActiveCount: number;
+  projectAdrCount: number;
+  projectMilestoneTotal: number;
+  projectMilestoneDone: number;
   openTimelineInitially?: boolean;
 }
 
@@ -106,7 +108,7 @@ export function HomeWorkspace({ initialOverview }: { initialOverview: InitialHom
   const [panel, setPanel] = useState<Panel | null>(
     initialOverview.openTimelineInitially ? { kind: "timeline" } : null,
   );
-  const [dark, setDark] = useState(false);
+  const { dark, toggleDark } = useSpaceTheme();
   const [atmosphere, setAtmosphere] = useState("orbit");
   const [draft, setDraft] = useState("");
   const [submittingCapture, setSubmittingCapture] = useState(false);
@@ -637,7 +639,7 @@ export function HomeWorkspace({ initialOverview }: { initialOverview: InitialHom
       <SpaceRail
         active="home"
         dark={dark}
-        onToggleDark={() => setDark(!dark)}
+        onToggleDark={toggleDark}
         onOpenSpace={(space) => setPanel({ kind: "space", space })}
         onOpenTimeline={() => setPanel({ kind: "timeline" })}
       />
@@ -944,60 +946,79 @@ export function HomeWorkspace({ initialOverview }: { initialOverview: InitialHom
             </div>
             <h3>Learning</h3>
             <p className="desc">{byKey.learn.scope}</p>
-            <div className="route" aria-hidden="true">
-              <svg aria-hidden="true" viewBox="0 0 640 68" preserveAspectRatio="none">
-                <path
-                  d="M28 48 C 130 14, 210 60, 320 36 S 520 12, 612 32"
-                  fill="none"
-                  stroke="var(--learning)"
-                  strokeWidth="2.4"
-                  strokeDasharray="1 8"
-                  strokeLinecap="round"
-                />
-                <circle cx="28" cy="48" r="6.5" fill="var(--learning)" />
-                <circle
-                  cx="228"
-                  cy="46"
-                  r="6.5"
-                  fill="var(--panel)"
-                  stroke="var(--learning)"
-                  strokeWidth="2.8"
-                />
-                <circle
-                  cx="428"
-                  cy="25"
-                  r="6.5"
-                  fill="var(--panel)"
-                  stroke="var(--learning)"
-                  strokeWidth="2.8"
-                />
-                <circle
-                  cx="612"
-                  cy="32"
-                  r="6.5"
-                  fill="var(--panel)"
-                  stroke="var(--muted)"
-                  strokeWidth="2"
-                  strokeDasharray="3 3"
-                />
-              </svg>
-              <div className="nodes">
-                <span>
-                  <b>PATHS</b>
-                  {initialOverview.learningPathCount} 条路线
-                </span>
-                <span>
-                  <b>LOGS</b>过程日志
-                </span>
-                <span>
-                  <b>NOTES</b>
-                  {initialOverview.learningNoteCount} 篇笔记
-                </span>
-                <span>
-                  <b>LINK</b>首页双向回溯
-                </span>
-              </div>
-            </div>
+            {(() => {
+              const stepRatio =
+                initialOverview.learningStepTotal > 0
+                  ? initialOverview.learningStepDone / initialOverview.learningStepTotal
+                  : 0;
+              const filledNodes =
+                initialOverview.learningStepTotal === 0
+                  ? 0
+                  : Math.round(stepRatio * 4);
+              const pts = [
+                { cx: 28, cy: 48 },
+                { cx: 228, cy: 46 },
+                { cx: 428, cy: 25 },
+                { cx: 612, cy: 32 },
+              ];
+              return (
+                <div className="route" aria-hidden="true">
+                  <svg aria-hidden="true" viewBox="0 0 640 68" preserveAspectRatio="none">
+                    <path
+                      d="M28 48 C 130 14, 210 60, 320 36 S 520 12, 612 32"
+                      fill="none"
+                      stroke={
+                        initialOverview.learningPathCount > 0 ? "var(--learning)" : "var(--line)"
+                      }
+                      strokeWidth="2.4"
+                      strokeDasharray="1 8"
+                      strokeLinecap="round"
+                    />
+                    {pts.map((pt, idx) => {
+                      const done = idx < filledNodes;
+                      const active =
+                        !done &&
+                        initialOverview.learningPathCount > 0 &&
+                        idx === filledNodes;
+                      return (
+                        <circle
+                          key={pt.cx}
+                          cx={pt.cx}
+                          cy={pt.cy}
+                          r="6.5"
+                          fill={done ? "var(--learning)" : "var(--panel)"}
+                          stroke={
+                            done || active ? "var(--learning)" : "var(--muted)"
+                          }
+                          strokeWidth={done ? 0 : active ? 2.8 : 2}
+                          strokeDasharray={done || active ? undefined : "3 3"}
+                        />
+                      );
+                    })}
+                  </svg>
+                  <div className="nodes">
+                    <span>
+                      <b>PATHS</b>
+                      {initialOverview.learningPathCount} 条路线
+                    </span>
+                    <span>
+                      <b>STEPS</b>
+                      {initialOverview.learningStepTotal > 0
+                        ? `${initialOverview.learningStepDone}/${initialOverview.learningStepTotal} 节点`
+                        : "未添加节点"}
+                    </span>
+                    <span>
+                      <b>LOGS</b>
+                      {initialOverview.learningLogCount} 篇日志
+                    </span>
+                    <span>
+                      <b>NOTES</b>
+                      {initialOverview.learningNoteCount} 篇笔记
+                    </span>
+                  </div>
+                </div>
+              );
+            })()}
             <div className="foot">
               <span>路线图</span>
               <span>学习日志</span>
@@ -1015,16 +1036,33 @@ export function HomeWorkspace({ initialOverview }: { initialOverview: InitialHom
             </div>
             <h3>Research</h3>
             <p className="desc">{byKey.research.scope}</p>
-            <div className="paper" aria-hidden="true">
-              <div className="pt">
-                {initialOverview.researchPaperCount} 篇文献 ·{" "}
-                {initialOverview.researchExperimentCount} 次实验档案
-              </div>
-              <div className="pm">DOI 去重 · 实验运行即锁版本 · 重跑保留原记录</div>
-              <div className="bar">
-                <i />
-              </div>
-            </div>
+            {(() => {
+              const expPct =
+                initialOverview.researchExperimentCount > 0
+                  ? Math.round(
+                      (initialOverview.researchExperimentSucceededCount /
+                        initialOverview.researchExperimentCount) *
+                        100,
+                    )
+                  : 0;
+              return (
+                <div className="paper" aria-hidden="true">
+                  <div className="pt">
+                    {initialOverview.researchQuestionCount} 个问题 ·{" "}
+                    {initialOverview.researchPaperCount} 篇文献 ·{" "}
+                    {initialOverview.researchExperimentCount} 次实验
+                  </div>
+                  <div className="pm">
+                    {initialOverview.researchExperimentCount === 0
+                      ? "尚无实验记录 · 运行即锁定参数与版本"
+                      : `已成功 ${initialOverview.researchExperimentSucceededCount}/${initialOverview.researchExperimentCount} 次实验 · 已解决 ${initialOverview.researchResolvedCount}/${initialOverview.researchQuestionCount} 个问题`}
+                  </div>
+                  <div className="bar">
+                    <i style={{ width: `${expPct}%` }} />
+                  </div>
+                </div>
+              );
+            })()}
             <div className="foot">
               <span>论文库</span>
               <span>实验记录</span>
@@ -1046,16 +1084,24 @@ export function HomeWorkspace({ initialOverview }: { initialOverview: InitialHom
               <div>
                 <span className="st">ARCH</span>
                 <b>{initialOverview.projectCount} 个项目档案</b>
-                <span>暂停 · 重启 · 历史保留</span>
+                <span>
+                  {initialOverview.projectCount > 0
+                    ? `${initialOverview.projectActiveCount} 个进行中`
+                    : "暂停 · 重启 · 历史保留"}
+                </span>
               </div>
               <div>
                 <span className="st">ADR</span>
-                <b>架构决策与开发日志</b>
-                <span>跨实验双向回溯</span>
+                <b>{initialOverview.projectAdrCount} 条架构决策</b>
+                <span>约束 · 取舍 · 后果</span>
               </div>
               <div>
                 <span className="st">MS</span>
-                <b>可检查里程碑</b>
+                <b>
+                  {initialOverview.projectMilestoneTotal > 0
+                    ? `${initialOverview.projectMilestoneDone}/${initialOverview.projectMilestoneTotal} 里程碑已完成`
+                    : "0 个里程碑"}
+                </b>
                 <span>独立控制完成态</span>
               </div>
             </div>
@@ -1090,11 +1136,11 @@ export function HomeWorkspace({ initialOverview }: { initialOverview: InitialHom
           </Link>
         </section>
 
-        {/* Bottom Vertical-Spine Recent Activity + Shared Design Tokens */}
+        {/* Bottom Vertical-Spine Recent Activity */}
         <div className="sec-head">
           <h2>一条线，串起所有房间</h2>
-          <span className="en">timeline &amp; tokens</span>
-          <p>左侧按时间倒序承接所有已落库动态，右侧是六个房间共用的色彩与字体骨架。</p>
+          <span className="en">timeline</span>
+          <p>按时间倒序承接所有已落库动态，点击任意条目直达原始记录。</p>
         </div>
 
         <section className="bottom">
@@ -1125,48 +1171,6 @@ export function HomeWorkspace({ initialOverview }: { initialOverview: InitialHom
               }}
             />
           </section>
-
-          <aside className="tokens" aria-label="设计 Token 骨架">
-            <div className="kicker">DESIGN TOKENS · 同一骨架</div>
-            <div className="swatches">
-              {swatches.map((s) => (
-                <div
-                  key={s.name}
-                  className="sw"
-                  style={{ "--c": s.color } as React.CSSProperties}
-                >
-                  <i />
-                  <span>{s.name}</span>
-                  <small>
-                    {s.hex} · {s.note}
-                  </small>
-                </div>
-              ))}
-            </div>
-            <div className="type-spec">
-              <div>
-                <span className="aa serif">档案</span>
-                <p>
-                  <b>思源宋体 &amp; Cormorant</b>
-                  展示标题、历书日期与风景时钟的文学纸面感
-                </p>
-              </div>
-              <div>
-                <span className="aa sans">空间</span>
-                <p>
-                  <b>DM Sans &amp; 思源黑体</b>
-                  关注清单、快速记录与日常交互的清晰度
-                </p>
-              </div>
-              <div>
-                <span className="aa monof">0x2A</span>
-                <p>
-                  <b>IBM Plex Mono</b>
-                  眉题、时间戳、计数与工具台的精确仪器感
-                </p>
-              </div>
-            </div>
-          </aside>
         </section>
 
         <footer className="site-footer">

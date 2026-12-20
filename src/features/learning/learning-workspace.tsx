@@ -8,6 +8,7 @@ import {
   BookOpen,
   Check,
   FileText,
+  House,
   Link2,
   Lock,
   LogOut,
@@ -30,8 +31,10 @@ import type {
   NoteDto,
 } from "@/features/learning/server/types";
 import { AttachmentTray } from "@/shared/ui/attachment-tray";
+import { DateField } from "@/shared/ui/date-field";
 import { Modal } from "@/shared/ui/modal";
 import { BrandMark, SpaceRail } from "@/shared/ui/space-rail";
+import { useSpaceTheme } from "@/shared/ui/theme-provider";
 
 type LearningTab = "paths" | "logs" | "notes";
 
@@ -46,6 +49,12 @@ type LearningModal =
   | { kind: "newNote"; defaultStepId?: string | null }
   | { kind: "editNote"; note: NoteDto }
   | { kind: "space"; space: Space };
+
+function pickDefaultPathId(paths: LearningPathDto[]): string | null {
+  if (paths.length === 0) return null;
+  const active = paths.find((p) => p.steps.length > 0);
+  return active?.id ?? paths[0]?.id ?? null;
+}
 
 export function LearningWorkspace({
   initialOverview,
@@ -63,13 +72,13 @@ export function LearningWorkspace({
   initialNoteId: string | null;
 }) {
   const router = useRouter();
-  const [dark, setDark] = useState(false);
+  const { dark, toggleDark } = useSpaceTheme();
   const [tab, setTab] = useState<LearningTab>(initialTab);
   const [paths, setPaths] = useState<LearningPathDto[]>(initialOverview.paths);
   const [logs, setLogs] = useState<LearningLogDto[]>(initialOverview.logs);
   const [notes, setNotes] = useState<NoteDto[]>(initialOverview.notes);
   const [selectedPathId, setSelectedPathId] = useState<string | null>(
-    initialPathId ?? initialOverview.paths[0]?.id ?? null,
+    initialPathId ?? pickDefaultPathId(initialOverview.paths),
   );
   const [selectedNoteId, setSelectedNoteId] = useState<string | null>(
     initialNoteId ?? initialOverview.notes[0]?.id ?? null,
@@ -120,7 +129,7 @@ export function LearningWorkspace({
       setLogs(data.logs);
       setNotes(data.notes);
       setSelectedPathId((prev) =>
-        prev && data.paths?.some((p) => p.id === prev) ? prev : (data.paths?.[0]?.id ?? null),
+        prev && data.paths?.some((p) => p.id === prev) ? prev : pickDefaultPathId(data.paths ?? []),
       );
       setSelectedNoteId((prev) =>
         prev && data.notes?.some((n) => n.id === prev) ? prev : (data.notes?.[0]?.id ?? null),
@@ -316,7 +325,7 @@ export function LearningWorkspace({
         active="learning"
         dark={dark}
         timeZone={timeZone}
-        onToggleDark={() => setDark(!dark)}
+        onToggleDark={toggleDark}
         onOpenSpace={(space) => setModal({ kind: "space", space })}
       />
 
@@ -336,7 +345,8 @@ export function LearningWorkspace({
             <span>LEARNING · 知识成长系统</span>
           </span>
 
-          <Link href="/" className="search-btn">
+          <Link href="/" className="search-btn back-home-btn" aria-label="返回首页" title="返回首页">
+            <House size={14} aria-hidden="true" />
             <span>返回首页</span>
           </Link>
 
@@ -1429,16 +1439,15 @@ function LogEditorModal({
           <p>删除后关联的时间线动态也会一并移除，此操作无法撤销。</p>
         ) : (
           <>
-            <label className="settings-field">
+            <div className="settings-field">
               <span>学习日期</span>
-              <input
-                type="date"
-                aria-label="学习日期"
+              <DateField
+                ariaLabel="学习日期"
                 value={localDate}
-                onChange={(e) => setLocalDate(e.target.value)}
+                onChange={setLocalDate}
                 required
               />
-            </label>
+            </div>
             <label className="settings-field">
               <span>关联学习节点（可选）</span>
               <select aria-label="关联学习节点" value={stepId} onChange={(e) => setStepId(e.target.value)}>
