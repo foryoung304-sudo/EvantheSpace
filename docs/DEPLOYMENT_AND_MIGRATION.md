@@ -141,7 +141,7 @@ iOS Safari 与 Android Chrome 仅在 **HTTPS** 来源下允许安装完整 PWA �
 2. **上传加密包与校验文件到 GCP 主机**（如 `gcloud compute scp` 或从 GCS 存储桶拉取），先核对 `sha256sum -c`。
 3. **在云端执行全量原子恢复**（自动迁移表结构、还原全部 6 空间与 Journal、按 SHA-256 逐件校验所有照片/视频/PDF、清空旧会话）：
    ```bash
-   docker compose --env-file /etc/evanthe/docker.env cp evanthe-final.evsp web:/tmp/restore.evsp
+   docker compose --env-file /etc/evanthe/docker.env exec -T web sh -c 'cat > /tmp/restore.evsp' < evanthe-final.evsp
    docker compose --env-file /etc/evanthe/docker.env exec web node scripts/cli.mjs restore --in /tmp/restore.evsp
    docker compose --env-file /etc/evanthe/docker.env exec web rm -f /tmp/restore.evsp
    ```

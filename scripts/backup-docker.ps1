@@ -56,20 +56,42 @@ try {
 
   Write-Log "Starting encrypted backup -> $outFile"
   $execArgs = $composeArgs + @("exec", "-T", "web", "node", "scripts/cli.mjs", "backup", "--out", $tmpInContainer, "--passphrase-file", "-")
-  $backupOutput = ($passphrase + "`n") | & docker @execArgs 2>&1
-  if ($LASTEXITCODE -ne 0) {
-    throw "Container backup failed: $($backupOutput -join ' ')"
+  $prevErr = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try {
+    $backupOutput = ($passphrase + "`n") | & docker @execArgs 2>&1
+    $execCode = $LASTEXITCODE
+  } finally {
+    $ErrorActionPreference = $prevErr
+  }
+  if ($execCode -ne 0) {
+    throw "Container backup failed (exit $execCode): $($backupOutput -join ' ')"
   }
 
-  $cpArgs = $composeArgs + @("cp", "web:$tmpInContainer", (Resolve-DockerPath $outFile))
-  & docker @cpArgs
-  if ($LASTEXITCODE -ne 0 -or -not (Test-Path $outFile)) {
-    throw "Failed to copy backup archive from container"
+  # Stream raw binary out of container tmpfs via cmd.exe byte redirection
+  # (docker cp cannot read tmpfs mounts, and PowerShell '>' corrupts binary streams).
+  $catArgParts = $composeArgs + @("exec", "-T", "web", "cat", $tmpInContainer)
+  $quotedArgs = ($catArgParts | ForEach-Object { if ($_ -match '\s') { "`"$_`"" } else { $_ } }) -join " "
+  $ErrorActionPreference = "Continue"
+  try {
+    $catErr = & cmd.exe /d /c "docker $quotedArgs > `"$outFile`"" 2>&1
+    $catCode = $LASTEXITCODE
+  } finally {
+    $ErrorActionPreference = $prevErr
+  }
+  if ($catCode -ne 0 -or -not (Test-Path $outFile)) {
+    Remove-Item $outFile -Force -ErrorAction SilentlyContinue
+    throw "Failed to stream backup archive from container (exit $catCode): $($catErr -join ' ')"
   }
 
   # Clean up temporary file inside container tmpfs
   $rmArgs = $composeArgs + @("exec", "-T", "web", "rm", "-f", $tmpInContainer)
-  & docker @rmArgs | Out-Null
+  $ErrorActionPreference = "Continue"
+  try {
+    & docker @rmArgs 2>&1 | Out-Null
+  } finally {
+    $ErrorActionPreference = $prevErr
+  }
 
   $item = Get-Item $outFile
   if ($item.Length -lt 64) {

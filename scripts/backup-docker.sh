@@ -33,7 +33,7 @@ echo "[$(date -Iseconds)] Starting encrypted backup -> $OUT_FILE"
 docker "${COMPOSE_ARGS[@]}" exec -T web node scripts/cli.mjs backup \
   --out "$TMP_IN_CONTAINER" --passphrase-file - < "$PASSPHRASE_FILE"
 
-docker "${COMPOSE_ARGS[@]}" cp "web:${TMP_IN_CONTAINER}" "$OUT_FILE"
+docker "${COMPOSE_ARGS[@]}" exec -T web cat "$TMP_IN_CONTAINER" > "$OUT_FILE"
 docker "${COMPOSE_ARGS[@]}" exec -T web rm -f "$TMP_IN_CONTAINER"
 
 chmod 600 "$OUT_FILE"
