@@ -14,6 +14,17 @@ param(
 
 $ErrorActionPreference = "Stop"
 
+# Convert Windows drive paths (E:\foo\bar) to WSL2 POSIX paths (/mnt/e/foo/bar) when docker is WSL-backed.
+function Resolve-DockerPath([string]$winPath) {
+  $full = [System.IO.Path]::GetFullPath($winPath)
+  if ($full -match '^([A-Za-z]):\\(.*)$') {
+    $drive = $Matches[1].ToLowerInvariant()
+    $rest = $Matches[2] -replace '\\', '/'
+    return "/mnt/$drive/$rest"
+  }
+  return ($full -replace '\\', '/')
+}
+
 if (-not (Test-Path $PassphraseFile)) {
   throw "Backup passphrase file not found: $PassphraseFile"
 }
@@ -35,7 +46,7 @@ Push-Location $ProjectDir
 try {
   $composeArgs = @("compose")
   if (Test-Path $EnvFile) {
-    $composeArgs += @("--env-file", $EnvFile)
+    $composeArgs += @("--env-file", (Resolve-DockerPath $EnvFile))
   }
 
   $passphrase = (Get-Content -Path $PassphraseFile -Raw -Encoding UTF8).Trim()
@@ -50,7 +61,7 @@ try {
     throw "Container backup failed: $($backupOutput -join ' ')"
   }
 
-  $cpArgs = $composeArgs + @("cp", "web:$tmpInContainer", $outFile)
+  $cpArgs = $composeArgs + @("cp", "web:$tmpInContainer", (Resolve-DockerPath $outFile))
   & docker @cpArgs
   if ($LASTEXITCODE -ne 0 -or -not (Test-Path $outFile)) {
     throw "Failed to copy backup archive from container"

@@ -39,10 +39,10 @@ E:\evanthe-runtime\
 
 ```powershell
 cd "E:\Evanthe's Space"
-docker compose --env-file E:\evanthe-runtime\docker.env up -d --build
-docker compose --env-file E:\evanthe-runtime\docker.env exec web node scripts/cli.mjs migrate
+docker compose --env-file ../evanthe-runtime/docker.env up -d --build
+docker compose --env-file ../evanthe-runtime/docker.env exec web node scripts/cli.mjs migrate
 # 仅首次执行：在终端无回显设置你的唯一所有者登录口令（至少 10 位）
-docker compose --env-file E:\evanthe-runtime\docker.env exec web node scripts/cli.mjs init-owner --tz Asia/Shanghai
+docker compose --env-file ../evanthe-runtime/docker.env exec web node scripts/cli.mjs init-owner --tz Asia/Shanghai
 ```
 
 健康校验：`Invoke-RestMethod http://127.0.0.1:3000/api/health` 返回 `{"ok":true,"db":"ok"}`。
@@ -77,7 +77,7 @@ iOS Safari 与 Android Chrome 仅在 **HTTPS** 来源下允许安装完整 PWA �
      ```
 5. 使配置生效（零数据影响，约 3 秒）：
    ```powershell
-   docker compose --env-file E:\evanthe-runtime\docker.env up -d web
+   docker compose --env-file ../evanthe-runtime/docker.env up -d web
    ```
 
 ---
