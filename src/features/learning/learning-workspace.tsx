@@ -7,6 +7,7 @@ import {
   BookMarked,
   BookOpen,
   Check,
+  FileJson,
   FileText,
   House,
   Link2,
@@ -30,6 +31,7 @@ import type {
   LearningStepDto,
   NoteDto,
 } from "@/features/learning/server/types";
+import { AiImportModal } from "@/features/learning/ai-import-modal";
 import { AttachmentTray } from "@/shared/ui/attachment-tray";
 import { DateField } from "@/shared/ui/date-field";
 import { Modal } from "@/shared/ui/modal";
@@ -48,6 +50,7 @@ type LearningModal =
   | { kind: "editLog"; log: LearningLogDto }
   | { kind: "newNote"; defaultStepId?: string | null }
   | { kind: "editNote"; note: NoteDto }
+  | { kind: "aiImport" }
   | { kind: "space"; space: Space };
 
 function pickDefaultPathId(paths: LearningPathDto[]): string | null {
@@ -420,6 +423,14 @@ export function LearningWorkspace({
             </div>
 
             <div className="room-bar-actions">
+              <button
+                type="button"
+                className="btn"
+                onClick={() => setModal({ kind: "aiImport" })}
+              >
+                <FileJson size={14} />
+                AI 结构化导入
+              </button>
               {tab === "paths" && (
                 <button
                   type="button"
@@ -934,6 +945,29 @@ export function LearningWorkspace({
               setTab("notes");
             }
             setNotice(msg);
+          }}
+        />
+      )}
+
+      {modal?.kind === "aiImport" && (
+        <AiImportModal
+          today={today}
+          close={() => setModal(null)}
+          onUnauthorized={handleUnauthorized}
+          onCommitted={async (result) => {
+            await refreshOverview();
+            const parts: string[] = [];
+            if (result.createdPaths > 0) parts.push(`${result.createdPaths} 条路线`);
+            if (result.createdSteps > 0) parts.push(`${result.createdSteps} 个节点`);
+            if (result.completedSteps > 0) parts.push(`确认完成 ${result.completedSteps} 个节点`);
+            if (result.createdLogs > 0) parts.push(`${result.createdLogs} 条日志`);
+            if (result.createdNotes > 0) parts.push(`${result.createdNotes} 篇笔记`);
+            if (result.createdFocus > 0) parts.push(`${result.createdFocus} 项首页关注`);
+            setNotice(
+              parts.length > 0
+                ? `已确认导入：${parts.join("、")}`
+                : "导入完成，无新增变更",
+            );
           }}
         />
       )}
